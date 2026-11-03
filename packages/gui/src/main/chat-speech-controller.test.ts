@@ -29,11 +29,11 @@ it("R151 uses only authoritative completed assistant prose, preserves mixed lang
   const reply = await f.speak(); expect(reply.ok).toBe(true); expect(f.requests).toHaveLength(0);
   await tick(); await tick();
   expect(f.requests[0]).toMatchObject({ voiceId: "voice-a", rate: 0.8 });
-  expect(f.requests[0]!.text).toContain("Hello 世界"); expect(f.requests[0]!.text).toContain("你好 world 和 TypeScript。");
+  expect(f.requests.map(request => request.text)).toEqual(["Hello 世界", "你好 world 和 Type Script。"]);
   expect(JSON.stringify(f.requests)).not.toMatch(/PRIVATE_|https:/);
   const chunk = f.events.find(event => event.type === "audio"); expect(chunk).toMatchObject({ type: "audio", chatId: "chat-a", messageId: "reply-a", sourceRevision: 4, jobId: "job-a", seq: 0, volume: 0.4 });
-  expect((await f.controller.request({ type: "state" })).snapshot.job).toMatchObject({ status: "synthesized", units: 1, completedUnits: 1 });
-  expect((await f.speak()).ok).toBe(false); expect(f.requests).toHaveLength(1);
+  expect((await f.controller.request({ type: "state" })).snapshot.job).toMatchObject({ status: "synthesized", units: 2, completedUnits: 2 });
+  expect((await f.speak()).ok).toBe(false); expect(f.requests).toHaveLength(2);
 });
 it("R151 refuses disabled, stale, user, streaming and renderer-text requests without asking the engine", async () => {
   const f = fixture(); f.setRecord({ revision: 3, value: { ...DEFAULT_CHAT_SPEECH_SETTINGS } });
@@ -103,4 +103,37 @@ it("R151 malformed PCM and a timed-out engine cannot produce a successful or lat
   await vi.advanceTimersByTimeAsync(CHAT_SPEECH_LIMITS.jobTimeoutMs);
   expect((await f.controller.request({ type: "state" })).snapshot.job).toMatchObject({ status: "failed", message: "朗读合成超时，已停止。" });
   finish(audio()); await Promise.resolve(); expect(f.events.some(event => event.type === "audio")).toBe(false);
+});
+
+it("R154 keeps a normal quoted Chinese sentence whole through the connector", async () => {
+  const f = fixture(); f.source.messages[0]!.text = "我可以考虑把你的消息从“干扰项”临时上调成“变量”。";
+  expect((await f.speak()).ok).toBe(true); await tick();
+  expect(f.requests.map(request => request.text)).toEqual(["我可以考虑把你的消息从干扰项临时上调成变量。"]);
+  expect((await f.controller.request({ type: "state" })).snapshot.job).toMatchObject({ status: "synthesized", units: 1 });
+});
+it("R154 respects separate sentence endings and retains the complete mixed-language reply", async () => {
+  const f = fixture(); f.source.messages[0]!.text = "这是第一句完整说明，请先听完。第二句包含 The Herta 与 TypeScript，内容不能丢失。\n\n第三段已经说明全部处理结果。";
+  expect((await f.speak()).ok).toBe(true); await tick();
+  expect(f.requests.map(request => request.text)).toEqual(["这是第一句完整说明，请先听完。", "第二句包含 The Herta 与 TypeScript，内容不能丢失。", "第三段已经说明全部处理结果。"]);
+  expect(f.requests.map(request => request.seq)).toEqual([0, 1, 2]);
+});
+it("R154 processes inline code before flattening while keeping HTML images and fenced blocks unspoken", async () => {
+  const f = fixture(); f.source.messages[0]!.text = "请使用 `read_file` 查看 `src/main.ts`。不过 `PORT ?? 3000` 和 `node app.js run` 是代码表达式，不要念出。\n\n<div>PRIVATE_HTML</div>\n\n![PRIVATE_IMAGE](https://private.invalid)\n\n```text\nPRIVATE_FENCE\n```";
+  expect((await f.speak()).ok).toBe(true); await tick();
+  const spoken = f.requests.map(request => request.text).join("");
+  expect(spoken).toContain("read file"); expect(spoken).toContain("src main 点 ts"); expect(spoken).toContain("是代码表达式，不要念出。");
+  expect(spoken).not.toMatch(/PORT|3000|node|app\.js|PRIVATE_|https:/);
+});
+it("R154 reports the 32-unit limit separately before entering the engine and accepts its boundary", async () => {
+  const f = fixture();
+  const paragraphs = Array.from({ length: 33 }, (_, index) => `第${index + 1}段正文已经完整结束。`);
+  f.source.messages[0]!.text = paragraphs.join("\n\n");
+  expect(f.source.messages[0]!.text.length).toBeLessThan(CHAT_SPEECH_LIMITS.text);
+  const refused = await f.speak();
+  expect(refused).toMatchObject({ ok: false, code: "text", message: "这条回复需要超过32个朗读片段，请分成较短的回复后再朗读。" });
+  expect(f.synthesize).not.toHaveBeenCalled(); expect(f.events.some(event => event.type === "audio")).toBe(false);
+  f.source.messages[0]!.text = paragraphs.slice(0, 32).join("\n\n");
+  expect((await f.speak()).ok).toBe(true); await tick();
+  expect(f.requests).toHaveLength(32);
+  expect((await f.controller.request({ type: "state" })).snapshot.job).toMatchObject({ status: "synthesized", units: 32, completedUnits: 32 });
 });

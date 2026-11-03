@@ -6,7 +6,7 @@ export interface ChatSpeechSettings {
   readonly volume: number;
 }
 export const DEFAULT_CHAT_SPEECH_SETTINGS: ChatSpeechSettings = Object.freeze({ enabled: false, voiceId: "", rate: 1, volume: 0.8 });
-export const CHAT_SPEECH_LIMITS = Object.freeze({ rawText: 64000, text: 6000, unit: 300, units: 32, pcmUnitBytes: 2 * 1024 * 1024, pcmTotalBytes: 16 * 1024 * 1024, jobTimeoutMs: 120000 });
+export const CHAT_SPEECH_LIMITS = Object.freeze({ rawText: 64000, text: 6000, units: 32, pcmUnitBytes: 2 * 1024 * 1024, pcmTotalBytes: 16 * 1024 * 1024, jobTimeoutMs: 120000 });
 export interface ChatSpeechVoice { readonly id: string; readonly label: string; readonly language?: string }
 export interface ChatSpeechAvailability { readonly available: boolean; readonly message?: string }
 export interface ChatSpeechSettingsRecord { readonly revision: number; readonly value: ChatSpeechSettings; readonly error?: string }

@@ -231,7 +231,8 @@ function scanSentence(
  *     mark or word boundary;
  *   - in a Chinese session, a sentence whose spoken text still carries
  *     Latin letters is its own SILENT unit — never merged into a neighbour,
- *     so the short sentence before it is still spoken;
+ *     so the short sentence before it is still spoken; allowLatin explicitly
+ *     opts out for manual mixed-language reading, leaving the default intact;
  *   - input finishing closes whatever is pending.
  * Trailing whitespace after an ender is absorbed into the unit that ended,
  * so the next unit starts on a real character.
@@ -240,6 +241,7 @@ export function segmentSpeechUnits(
   chars: readonly string[],
   finished: boolean,
   lang: SpeechLang = "zh",
+  options: { readonly allowLatin?: boolean } = {},
 ): SpeechUnit[] {
   const units: SpeechUnit[] = [];
   const n = chars.length;
@@ -350,6 +352,7 @@ export function segmentSpeechUnits(
     // spoken — on its own, so a short sentence pending before it still gets
     // its voice.
     const latin =
+      options.allowLatin !== true &&
       lang === "zh" &&
       LATIN_RE.test(toSpeakableText(chars.slice(i, scan.end).join(""), lang));
     if (latin) {

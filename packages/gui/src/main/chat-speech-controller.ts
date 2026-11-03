@@ -1,5 +1,6 @@
 import { lexer, type Token, type Tokens } from "marked";
 import type { SynthesizedAudio } from "@herta/app-server";
+import { isSpeakableCode, segmentSpeechUnits, toSpeakableText } from "@herta/app-server/speech-text";
 import type { HertaChatSnapshot } from "../shared/herta-chat.js";
 import { CHAT_SPEECH_LIMITS as LIMITS, DEFAULT_CHAT_SPEECH_SETTINGS,
   type ChatSpeechAvailability, type ChatSpeechEvent, type ChatSpeechJob,
@@ -48,11 +49,16 @@ export function parseChatSpeechSettings(raw: unknown): ChatSpeechSettings | null
 /** Only visible prose: code blocks, raw HTML, images and link destinations are omitted. */
 export function chatSpeechText(markdown: string): string {
   if (markdown.length > LIMITS.rawText) throw new Error("text-limit");
+  const lang = /\p{Script=Han}/u.test(markdown) ? "zh" : "en";
   const entities: Record<string, string> = { "&amp;": "&", "&lt;": "<", "&gt;": ">", "&quot;": '"', "&apos;": "'", "&nbsp;": " " };
   const decode = (value: string) => value.replace(/&(?:amp|lt|gt|quot|apos|nbsp);/g, entity => entities[entity] ?? entity)
     .replace(/&#(x[0-9a-f]{1,6}|[0-9]{1,7});/gi, (raw, code: string) => { const n = code[0]?.toLowerCase() === "x" ? Number.parseInt(code.slice(1), 16) : Number(code); return n > 0 && n <= 0x10ffff && !(n >= 0xd800 && n <= 0xdfff) ? String.fromCodePoint(n) : raw; });
   const visit = (tokens: readonly Token[]): string => tokens.map(token => {
     if (["code", "html", "image", "def"].includes(token.type)) return " ";
+    // Keep the marked token boundary: after flattening, an expression would
+    // be indistinguishable from prose and its operators could be spoken.
+    if (token.type === "codespan") return isSpeakableCode(token.text)
+      ? ` ${toSpeakableText(`\`${token.text.trim()}\``, lang)} ` : " ";
     if (token.type === "list") return (token as Tokens.List).items.map(item => visit(item.tokens)).join("\n") + "\n";
     if (token.type === "table") { const table = token as Tokens.Table; return [table.header, ...table.rows].map(row => row.map(cell => visit(cell.tokens)).join("，")).join("\n") + "\n"; }
     if ("tokens" in token && Array.isArray(token.tokens)) return visit(token.tokens) + (["paragraph", "heading", "blockquote"].includes(token.type) ? "\n" : "");
@@ -64,17 +70,11 @@ export function chatSpeechText(markdown: string): string {
   return text;
 }
 function units(text: string): string[] {
-  const result: string[] = []; let rest = text;
-  while (rest) {
-    let end = Math.min(rest.length, LIMITS.unit);
-    if (end < rest.length) {
-      const head = rest.slice(0, end), boundaries = [...head.matchAll(/[。！？!?；;\n]|[.](?=\s)|\s/g)];
-      const last = boundaries.at(-1)?.index; if (last !== undefined && last >= end / 2) end = last + 1;
-      if (/[\uD800-\uDBFF]/.test(rest[end - 1] ?? "")) end--;
-    }
-    const unit = rest.slice(0, end).trim(); if (unit) result.push(unit); rest = rest.slice(end).trimStart();
-  }
-  if (!result.length || result.length > LIMITS.units) throw new Error("text-limit"); return result;
+  const lang = /\p{Script=Han}/u.test(text) ? "zh" : "en";
+  const result = segmentSpeechUnits([...text], true, lang, { allowLatin: true })
+    .map(unit => unit.speak).filter(Boolean);
+  if (!result.length) throw new Error("text-limit");
+  return result;
 }
 type Active = { view: ChatSpeechJob; abort: AbortController; text: string; settings: ChatSpeechSettings; settingsRevision: number; timer?: ReturnType<typeof setTimeout> };
 export function createChatSpeechController(deps: ChatSpeechControllerOptions) {
@@ -193,6 +193,7 @@ export function createChatSpeechController(deps: ChatSpeechControllerOptions) {
       }
       let parts: string[];
       try { parts = units(chatSpeechText(text)); } catch { return bad("text", "这条回复没有可朗读正文，或超过6000字的朗读上限。"); }
+      if (parts.length > LIMITS.units) return bad("text", `这条回复需要超过${LIMITS.units}个朗读片段，请分成较短的回复后再朗读。`);
       stop("stopped"); used.add(input.jobId); if (used.size > 256) used.delete(used.values().next().value!);
       const job: Active = { view: { jobId: input.jobId, kind: preview ? "preview" : "message", chatId, messageId, sourceRevision: revision, status: "preparing", units: parts.length, completedUnits: 0 }, abort: new AbortController(), text, settings: { ...settings.value }, settingsRevision: settings.revision };
       pendingStart = null; active = job; last = null;
