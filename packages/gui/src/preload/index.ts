@@ -14,6 +14,8 @@ function subscribe<T>(channel: string, cb: (e: T) => void): () => void {
 }
 
 const bridge: HertaBridge = {
+  chatSpeech: (request) => ipcRenderer.invoke(CMD.chatSpeech, request),
+  onChatSpeech: (cb) => subscribe(EVT.chatSpeech, cb),
   promptPlugins: (input) => ipcRenderer.invoke(CMD.promptPlugins, input),
   executablePlugins: (input) => ipcRenderer.invoke(CMD.executablePlugins, input),
   readHertaChatImage: (chatId, messageId, index) => ipcRenderer.invoke("herta-chat:image", chatId, messageId, index),

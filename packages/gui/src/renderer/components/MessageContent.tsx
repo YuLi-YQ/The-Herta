@@ -181,6 +181,7 @@ export const MessageContent = memo(function MessageContent({
   onMemory,
   memoryItems,
   downloadable = false,
+  speech,
 }: {
   text: string;
   streaming?: boolean;
@@ -189,6 +190,8 @@ export const MessageContent = memo(function MessageContent({
   ) => Promise<string | null>;
   memoryItems?: { id: string; text: string }[];
   downloadable?: boolean;
+  speech?: { readonly label: string; readonly disabled: boolean; readonly title: string; readonly notice: string;
+    readonly failed: boolean; readonly onClick: () => void };
 }) {
   const { bridge } = useHertaBridge();
   const tokens = useMemo(() => messageTokens(text), [text]);
@@ -315,6 +318,13 @@ export const MessageContent = memo(function MessageContent({
     <div className="message-content" data-streaming={streaming || undefined}>
       <div className="message-content__body">{nodes(tokens)}</div>
       <div className="message-content__actions">
+        {speech && (
+          <>
+            <button type="button" className="message-speech-action" disabled={speech.disabled}
+              title={speech.title} aria-label={speech.label} onClick={speech.onClick}>{speech.label}</button>
+            {speech.notice && <span className="message-speech-notice" role={speech.failed ? "alert" : "status"}>{speech.notice}</span>}
+          </>
+        )}
         <button
           type="button"
           className="message-copy-icon"

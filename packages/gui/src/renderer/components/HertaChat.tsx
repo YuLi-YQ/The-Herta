@@ -15,6 +15,7 @@ import {
   type HertaChatSnapshot,
 } from "../../shared/herta-chat.js";
 import { useHertaBridge } from "../context/HertaBridgeContext.js";
+import { useChatSpeech } from "../voice/useChatSpeech.js";
 import { useFollowOutput } from "../hooks/useFollowOutput.js";
 import { useResponsiveSidebar } from "../hooks/useResponsiveSidebar.js";
 import { WaitingStatus } from "./WaitingStatus.js";
@@ -222,6 +223,23 @@ export function HertaChat({
   const tail = useFollowOutput(scroller, 60);
   const composer = useRef<HTMLTextAreaElement>(null);
   const [state, setState] = useState<HertaChatSnapshot>(empty);
+  const { client: speech, view: speechView } = useChatSpeech();
+  useLayoutEffect(() => {
+    speech.setChatOwner({ chatId: state.activeId, revision: state.revision, visible: visible && !settingsOpen });
+  }, [speech, state.activeId, state.revision, visible, settingsOpen]);
+  useLayoutEffect(() => () => { speech.setChatOwner({ chatId: null, revision: -1, visible: false }); }, [speech]);
+  const messageSpeech = (messageId: string) => {
+    const own = speechView.owner?.kind === "message" && speechView.owner.chatId === state.activeId
+      && speechView.owner.messageId === messageId && speechView.owner.sourceRevision === state.revision;
+    const speaking = own && (speechView.phase === "preparing" || speechView.phase === "playing");
+    const config = speechView.snapshot;
+    const unavailable = config?.settingsError ?? (!config ? "正在读取语音设置…" : !config.settings.enabled
+      ? "请先在设置的语音页启用手动朗读。" : !config.availability.available ? config.availability.message ?? "语音模型尚未就绪。" : "");
+    const label = speaking ? "停止朗读" : "朗读";
+    return { label, disabled: !speaking && (!!unavailable || !visible || settingsOpen), title: speaking ? "停止当前朗读" : unavailable || "手动朗读这条回复",
+      notice: own ? speechView.message : "", failed: own && speechView.phase === "failed",
+      onClick: () => { if (speaking) speech.stop("message"); else if (state.activeId) void speech.startMessage(state.activeId, messageId, state.revision); } };
+  };
   const activeRef = useRef<string | null>(null);
   const [pluginFilesOwner, setPluginFilesOwner] = useState<string | null>(null);
   useEffect(() => { setPluginFilesOwner(null); }, [state.activeId, visible, settingsOpen]);
@@ -702,6 +720,7 @@ export function HertaChat({
     if (state.activeId) localStorage.setItem(draftKey(state.activeId), value);
   };
   const manage = async (action: HertaChatAction) => {
+    if (["select", "create", "archive", "restore", "delete", "reset"].includes(action.type)) speech.stop("message");
     if (busy || !bridge.manageHertaChat) return false;
     // A blank current chat (no messages, draft or files) is already a new
     // chat: focus it instead of stacking identical empty ones (R68).
@@ -794,6 +813,7 @@ export function HertaChat({
   };
   // Errors stay inside the storage dialog instead of the chat banner behind it.
   const cleanup = async (action: HertaChatAction): Promise<string | null> => {
+    speech.stop("message");
     if (busy || !bridge.manageHertaChat) return "请等待回复结束或先停止，再管理聊天。";
     try {
       receive(await bridge.manageHertaChat(action));
@@ -813,6 +833,7 @@ export function HertaChat({
     }
     if (importing || !draft.trim() || !model || busy || !bridge.sendHertaChat || !chatId)
       return;
+    speech.stop("message");
     const submitted = draft;
     setSending(true);
     setError(null);
@@ -1108,6 +1129,7 @@ export function HertaChat({
                   {m.text && (
                     <MessageContent
                       text={m.text}
+                      speech={m.role === "assistant" && m.status === "complete" && speech.supported ? messageSpeech(m.id) : undefined}
                       streaming={m.status === "streaming"}
                       onMemory={
                         m.role === "assistant" && m.status === "complete"
@@ -1283,11 +1305,12 @@ export function HertaChat({
                   className="herta-chat-stop"
                   aria-label="停止"
                   title="停止回复"
-                  onClick={() =>
+                  onClick={() => {
+                    speech.stop("message");
                     void bridge
                       .stopHertaChat?.()
-                      .catch(() => setError("停止请求未完成，请稍后再试。"))
-                  }
+                      .catch(() => setError("停止请求未完成，请稍后再试。"));
+                  }}
                 >
                   <Icon name="stop" />
                 </button>

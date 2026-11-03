@@ -15,6 +15,7 @@ import {
 } from "./ProviderSettings.js";
 import { primeSettings } from "./settings-snapshot.js";
 import { WindowSettings } from "./WindowSettings.js";
+import { ChatSpeechSettings } from "./ChatSpeechSettings.js";
 
 import { playEntrance } from "../../lib/gsap-motion.js";
 import { useMotionPreference } from "../../lib/motion.js";
@@ -33,6 +34,7 @@ export interface SettingsModalProps {
 const SECTIONS = [
   { key: "connections", label: "连接与模型" },
   { key: "appearance", label: "外观" },
+  { key: "speech", label: "语音" },
   { key: "plugins", label: "插件" },
   { key: "workspace", label: "工作区" },
   { key: "shortcuts", label: "快捷键" },
@@ -282,7 +284,7 @@ export function SettingsModal({
           <h1 className="settings-section-title">{active.label}</h1>
           {leaveTo && (
             <div className="provider-confirm" role="alert">
-              <p>连接有未保存修改。保存后离开，或丢弃此次修改。</p>
+              <p>{section === "speech" ? "语音设置" : "连接"}有未保存修改。保存后离开，或丢弃此次修改。</p>
               <button
                 type="button"
                 disabled={control.busy}
@@ -308,6 +310,7 @@ export function SettingsModal({
             />
           )}
           {section === "appearance" && <WindowSettings />}
+          {section === "speech" && <ChatSpeechSettings active={open && !leaving} onControl={onControl} />}
           {section === "plugins" && <PluginSettings />}
           {section === "workspace" && (
             <>

@@ -598,3 +598,34 @@ describe("createTtsSynthesizer — the toggle mid-reply (ADR 0042 §7c)", () => 
     expect(children).toHaveLength(0);
   });
 });
+
+describe("R151 worker ownership", () => {
+  it("a retired worker exit cannot settle the replacement worker's pending audio", async () => {
+    const { synth } = setup();
+    const first = synth.synthesize(REQ), retired = ready();
+    await Promise.resolve(); synth.stopWorker();
+    await expect(first).resolves.toBeNull();
+    const next = synth.synthesize({ ...REQ, utteranceId: "replacement" }), replacement = ready();
+    await Promise.resolve();
+    let settled = false; void next.then(() => { settled = true; });
+    retired.exit(0); await Promise.resolve();
+    expect(settled).toBe(false); expect(replacement.killed()).toBe(false);
+    const request = replacement.sent.find((value) => (value as {type?:string}).type === "synth") as {id:number};
+    replacement.emit({ type: "audio", id: request.id, samples: new Int16Array(24), sampleRate: 24000, durationMs: 1 });
+    expect(await next).not.toBeNull(); synth.dispose();
+  });
+  it("a rejected old init cannot tear down a new start and selected voice parameters survive dispatch", async () => {
+    const { synth } = setup();
+    const first = synth.synthesize(REQ), retired = children.at(-1)!;
+    retired.emit({ type: "initError", message: "old initialization failed" });
+    synth.stopWorker();
+    const next = synth.synthesize({ ...REQ, utteranceId: "replacement", speakerId: 3, speed: 0.75 }), replacement = ready();
+    await expect(first).resolves.toBeNull(); await Promise.resolve();
+    retired.exit(1);
+    expect(replacement.killed()).toBe(false); expect(synth.status().running).toBe(true);
+    const request = replacement.sent.find((value) => (value as {type?:string}).type === "synth") as {id:number;speakerId:number;speed:number};
+    expect(request).toMatchObject({ speakerId: 3, speed: 0.75 });
+    replacement.emit({ type: "audio", id: request.id, samples: new Int16Array(24), sampleRate: 24000, durationMs: 1 });
+    expect(await next).not.toBeNull(); synth.dispose();
+  });
+});

@@ -1,0 +1,44 @@
+/** Manual chat speech. Text is selected by main from a completed chat message. */
+export interface ChatSpeechSettings {
+  readonly enabled: boolean;
+  readonly voiceId: string;
+  readonly rate: number;
+  readonly volume: number;
+}
+export const DEFAULT_CHAT_SPEECH_SETTINGS: ChatSpeechSettings = Object.freeze({ enabled: false, voiceId: "", rate: 1, volume: 0.8 });
+export const CHAT_SPEECH_LIMITS = Object.freeze({ rawText: 64000, text: 6000, unit: 300, units: 32, pcmUnitBytes: 2 * 1024 * 1024, pcmTotalBytes: 16 * 1024 * 1024, jobTimeoutMs: 120000 });
+export interface ChatSpeechVoice { readonly id: string; readonly label: string; readonly language?: string }
+export interface ChatSpeechAvailability { readonly available: boolean; readonly message?: string }
+export interface ChatSpeechSettingsRecord { readonly revision: number; readonly value: ChatSpeechSettings; readonly error?: string }
+export interface ChatSpeechJob {
+  readonly jobId: string;
+  readonly kind: "message" | "preview";
+  readonly chatId: string | null;
+  readonly messageId: string | null;
+  readonly sourceRevision: number | null;
+  readonly status: "preparing" | "synthesizing" | "synthesized" | "stopped" | "failed";
+  readonly units: number;
+  readonly completedUnits: number;
+  readonly message?: string;
+}
+export interface ChatSpeechSnapshot {
+  readonly settingsRevision: number;
+  readonly settings: ChatSpeechSettings;
+  readonly settingsError?: string;
+  readonly voices: readonly ChatSpeechVoice[];
+  readonly availability: ChatSpeechAvailability;
+  /** Synthesized means audio was handed off, never that playback finished. */
+  readonly job: ChatSpeechJob | null;
+}
+export type ChatSpeechRequest =
+  | { readonly type: "state" }
+  | { readonly type: "speak"; readonly chatId: string; readonly messageId: string; readonly revision: number; readonly jobId: string }
+  | { readonly type: "preview"; readonly jobId: string }
+  | { readonly type: "stop"; readonly jobId: string }
+  | { readonly type: "settings"; readonly expectedRevision: number; readonly value: ChatSpeechSettings };
+export type ChatSpeechReply =
+  | { readonly ok: true; readonly snapshot: ChatSpeechSnapshot }
+  | { readonly ok: false; readonly code: "invalid" | "stale" | "disabled" | "unavailable" | "text" | "conflict" | "storage" | "disposed"; readonly message: string; readonly snapshot: ChatSpeechSnapshot };
+export type ChatSpeechEvent =
+  | { readonly type: "state"; readonly snapshot: ChatSpeechSnapshot }
+  | { readonly type: "audio"; readonly kind: "message" | "preview"; readonly chatId: string | null; readonly messageId: string | null; readonly sourceRevision: number | null; readonly jobId: string; readonly seq: number; readonly samples: Int16Array; readonly sampleRate: number; readonly volume: number };

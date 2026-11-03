@@ -94,6 +94,9 @@ interface Pending {
 }
 
 export interface TtsSynthesizerOpts {
+  /** Trusted adapter validation for a different licensed bundle layout. */
+  readonly bundleComplete?: (root: string) => boolean;
+  readonly bundleCompleteAsync?: (root: string) => Promise<boolean>;
   /** Candidate bundle roots in priority order (see `resolveTtsModelRoots`);
    *  the first COMPLETE one is used, re-probed on `refreshBundle()` because
    *  the bundle is a download now (ADR 0061) and can appear or go while the
@@ -155,11 +158,14 @@ export function createTtsSynthesizer(opts: TtsSynthesizerOpts): TtsSynthesizer {
   // DOWNLOAD (ADR 0061), so it can appear — or be removed — while the app
   // runs. The first complete root wins (the downloaded copy before the dev
   // workspace's).
+  const complete = opts.bundleComplete ?? ttsBundleComplete;
+  const completeAsync = opts.bundleCompleteAsync ?? (opts.bundleComplete
+    ? async (root: string) => opts.bundleComplete!(root) : ttsBundleCompleteAsync);
   const firstComplete = (): string | null =>
-    opts.modelRoots.find((r) => ttsBundleComplete(r)) ?? null;
+    opts.modelRoots.find((r) => complete(r)) ?? null;
   const firstCompleteAsync = async (): Promise<string | null> => {
     for (const r of opts.modelRoots) {
-      if (await ttsBundleCompleteAsync(r)) return r;
+      if (await completeAsync(r)) return r;
     }
     return null;
   };
@@ -180,6 +186,8 @@ export function createTtsSynthesizer(opts: TtsSynthesizerOpts): TtsSynthesizer {
 
   let worker: UtilityProcess | null = null;
   let ready: Promise<void> | null = null;
+  let workerGeneration = 0;
+  let stopInitialization: (() => void) | null = null;
   let restarts = 0;
   let failed = false;
   let disposed = false;
@@ -257,6 +265,10 @@ export function createTtsSynthesizer(opts: TtsSynthesizerOpts): TtsSynthesizer {
   };
 
   const teardown = (): void => {
+    workerGeneration += 1;
+    const stopInit = stopInitialization;
+    stopInitialization = null;
+    stopInit?.();
     if (worker !== null) {
       try {
         worker.postMessage({ type: "shutdown" });
@@ -279,7 +291,8 @@ export function createTtsSynthesizer(opts: TtsSynthesizerOpts): TtsSynthesizer {
     if (modelRoot === null) {
       return Promise.reject(new Error("no complete model bundle"));
     }
-    ready = new Promise<void>((resolve, reject) => {
+    const generation = ++workerGeneration;
+    const starting = new Promise<void>((resolve, reject) => {
       let settled = false;
       // The model load's own deadline (see INIT_TIMEOUT_MS): a worker that
       // neither answers nor exits is torn down by the catch below and
@@ -290,6 +303,12 @@ export function createTtsSynthesizer(opts: TtsSynthesizerOpts): TtsSynthesizer {
         log(`worker did not become ready within ${INIT_TIMEOUT_MS} ms`);
         reject(new Error("worker init timed out"));
       }, INIT_TIMEOUT_MS);
+      stopInitialization = () => {
+        if (settled) return;
+        settled = true;
+        clearTimeout(initDeadline);
+        reject(new Error("worker stopped during init"));
+      };
       const child = utilityProcess.fork(opts.workerPath, [], {
         serviceName: "herta-tts",
         stdio: "ignore",
@@ -306,10 +325,12 @@ export function createTtsSynthesizer(opts: TtsSynthesizerOpts): TtsSynthesizer {
       });
       worker = child;
       child.on("message", (msg: WorkerMessage) => {
+        if (worker !== child || workerGeneration !== generation) return;
         if (msg.type === "ready") {
           if (!settled) {
             settled = true;
             clearTimeout(initDeadline);
+            stopInitialization = null;
             log(
               `worker ready (sampleRate ${msg.sampleRate}, effect ${msg.effect ?? "none"})`,
             );
@@ -322,6 +343,7 @@ export function createTtsSynthesizer(opts: TtsSynthesizerOpts): TtsSynthesizer {
           if (!settled) {
             settled = true;
             clearTimeout(initDeadline);
+            stopInitialization = null;
             reject(new Error(msg.message));
           }
           return;
@@ -354,8 +376,9 @@ export function createTtsSynthesizer(opts: TtsSynthesizerOpts): TtsSynthesizer {
         if (ours) {
           worker = null;
           ready = null;
+          stopInitialization = null;
+          rejectAll();
         }
-        rejectAll();
         if (disposed) return;
         log(`worker exited (code ${code})`);
         if (!settled) {
@@ -377,11 +400,15 @@ export function createTtsSynthesizer(opts: TtsSynthesizerOpts): TtsSynthesizer {
     });
     // A failed start counts against the restart budget and clears `ready`
     // so the next request may try again (up to MAX_RESTARTS).
-    ready.catch(() => {
+    ready = starting;
+    starting.catch(() => {
+      // A stop/replacement may have started a new worker before this rejection
+      // microtask runs. The old start must never tear down that new worker.
+      if (workerGeneration !== generation) return;
       teardown();
       countFailure("failed starts");
     });
-    return ready;
+    return starting;
   };
 
   return {
@@ -398,18 +425,22 @@ export function createTtsSynthesizer(opts: TtsSynthesizerOpts): TtsSynthesizer {
       }
       // The rest of an utterance that fell behind types unvoiced at once.
       if (abandoned.has(req.utteranceId)) return null;
+      if ((req.speakerId !== undefined && (!Number.isInteger(req.speakerId) || req.speakerId < 0 || req.speakerId > 4095))
+        || (req.speed !== undefined && (!Number.isFinite(req.speed) || req.speed < 0.6 || req.speed > 1.5))) return null;
       // A request for an utterance re-arms it (a retry / respeak reuses the
       // id space only within one stream, but the cancel latch must not
       // outlive the cancel that set it).
       cancelledUtterances.delete(req.utteranceId);
       const first = worker === null;
+      const starting = start();
+      const generation = workerGeneration;
       try {
-        await start();
+        await starting;
       } catch {
         return null;
       }
       const child = worker;
-      if (child === null) return null;
+      if (child === null || generation !== workerGeneration || disposed || !opts.enabled() || cancelledUtterances.has(req.utteranceId)) return null;
       const id = nextId++;
       return new Promise<SynthesizedAudio | null>((resolve) => {
         const timer = setTimeout(
@@ -430,6 +461,8 @@ export function createTtsSynthesizer(opts: TtsSynthesizerOpts): TtsSynthesizer {
             seq: req.seq,
             text: req.text,
             lang: req.lang,
+            ...(req.speakerId === undefined ? {} : { speakerId: req.speakerId }),
+            ...(req.speed === undefined ? {} : { speed: req.speed }),
             // The worker's queue lets a normal request pass a low one.
             ...(req.priority === "low" ? { low: true } : {}),
           });

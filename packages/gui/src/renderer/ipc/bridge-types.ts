@@ -551,6 +551,8 @@ export interface HertaBridge {
     input: import("../../shared/herta-chat.js").HertaChatInput,
   ) => Promise<{ accepted: boolean }>;
   stopHertaChat?: () => Promise<void>;
+  chatSpeech?: (request: import("../../shared/chat-speech.js").ChatSpeechRequest) => Promise<import("../../shared/chat-speech.js").ChatSpeechReply>;
+  onChatSpeech?: (listener: (event: import("../../shared/chat-speech.js").ChatSpeechEvent) => void) => () => void;
   draftChatContext?: (input: import("../../shared/herta-chat.js").DraftChatContextInput) => Promise<import("../../shared/herta-chat.js").DraftChatContextReply>;
   cancelChatContextDraft?: (input: import("../../shared/herta-chat.js").CancelChatContextDraftInput) => Promise<{ cancelled: boolean }>;
   manageHertaChat?: (

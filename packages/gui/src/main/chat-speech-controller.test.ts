@@ -1,0 +1,106 @@
+import { afterEach, expect, it, vi } from "vitest";
+import type { SynthesizedAudio } from "@herta/app-server";
+import type { HertaChatSnapshot } from "../shared/herta-chat.js";
+import { CHAT_SPEECH_LIMITS, DEFAULT_CHAT_SPEECH_SETTINGS, type ChatSpeechEvent, type ChatSpeechSettingsRecord } from "../shared/chat-speech.js";
+import { createChatSpeechController, type ChatSpeechSynthesisInput } from "./chat-speech-controller.js";
+
+const tick = () => new Promise<void>(resolve => setImmediate(resolve));
+const audio = (): SynthesizedAudio => ({ samples: new Int16Array(240), sampleRate: 24000, durationMs: 10 });
+const controllers: ReturnType<typeof createChatSpeechController>[] = [];
+afterEach(() => { for (const controller of controllers.splice(0)) controller.dispose(); vi.useRealTimers(); });
+function fixture() {
+  const source: HertaChatSnapshot = { revision: 4, activeId: "chat-a", chats: [], contextStart: 0, contextNote: "", contextCharacters: 0, busy: false, error: null,
+    messages: [{ id: "reply-a", role: "assistant", text: "Hello，世界。", at: "2026-11-03", status: "complete", reasoning: "PRIVATE_REASONING", attachments: [{ name: "private.txt", text: "PRIVATE_ATTACHMENT" }] }] };
+  const events: ChatSpeechEvent[] = [], requests: ChatSpeechSynthesisInput[] = [];
+  let record: ChatSpeechSettingsRecord = { revision: 2, value: { enabled: true, voiceId: "voice-a", rate: 0.8, volume: 0.4 } };
+  const readSettings = vi.fn((): ChatSpeechSettingsRecord | Promise<ChatSpeechSettingsRecord> => record);
+  const cancel = vi.fn(), synthesize = vi.fn(async (request: ChatSpeechSynthesisInput, _signal: AbortSignal) => { requests.push(request); return audio() as SynthesizedAudio | null; });
+  const writeSettings = vi.fn(async (expected: number, value: ChatSpeechSettingsRecord["value"]) => {
+    if (expected !== record.revision) throw new Error("conflict"); record = { revision: expected + 1, value }; return record;
+  });
+  const controller = createChatSpeechController({ readSource: () => source, readSettings, writeSettings,
+    voices: () => [{ id: "voice-a", label: "声音 A" }], engine: { availability: () => ({ available: true }), synthesize, cancel }, emit: event => events.push(event) });
+  controllers.push(controller);
+  return { controller, source, events, requests, cancel, synthesize, readSettings, writeSettings, setRecord: (next: ChatSpeechSettingsRecord) => { record = next; },
+    speak: (jobId = "job-a") => controller.request({ type: "speak", chatId: source.activeId, messageId: "reply-a", revision: source.revision, jobId }) };
+}
+it("R151 uses only authoritative completed assistant prose, preserves mixed language and reports synthesis rather than playback", async () => {
+  const f = fixture(); f.source.messages[0]!.text = "# Hello **世界**\n\n[你好 world](https://private.invalid) 和 `TypeScript`。\n\n```js\nPRIVATE_CODE\n```\n\n![PRIVATE_ALT](https://private.invalid/image)";
+  const reply = await f.speak(); expect(reply.ok).toBe(true); expect(f.requests).toHaveLength(0);
+  await tick(); await tick();
+  expect(f.requests[0]).toMatchObject({ voiceId: "voice-a", rate: 0.8 });
+  expect(f.requests[0]!.text).toContain("Hello 世界"); expect(f.requests[0]!.text).toContain("你好 world 和 TypeScript。");
+  expect(JSON.stringify(f.requests)).not.toMatch(/PRIVATE_|https:/);
+  const chunk = f.events.find(event => event.type === "audio"); expect(chunk).toMatchObject({ type: "audio", chatId: "chat-a", messageId: "reply-a", sourceRevision: 4, jobId: "job-a", seq: 0, volume: 0.4 });
+  expect((await f.controller.request({ type: "state" })).snapshot.job).toMatchObject({ status: "synthesized", units: 1, completedUnits: 1 });
+  expect((await f.speak()).ok).toBe(false); expect(f.requests).toHaveLength(1);
+});
+it("R151 refuses disabled, stale, user, streaming and renderer-text requests without asking the engine", async () => {
+  const f = fixture(); f.setRecord({ revision: 3, value: { ...DEFAULT_CHAT_SPEECH_SETTINGS } });
+  expect(await f.speak()).toMatchObject({ ok: false, code: "disabled" });
+  f.setRecord({ revision: 4, value: { enabled: true, voiceId: "voice-a", rate: 1, volume: 1 } });
+  expect(await f.controller.request({ type: "speak", chatId: "other", messageId: "reply-a", revision: 4, jobId: "bad-owner" })).toMatchObject({ ok: false, code: "stale" });
+  f.source.messages[0]!.role = "user"; expect((await f.speak()).ok).toBe(false);
+  f.source.messages[0]!.role = "assistant"; f.source.messages[0]!.status = "streaming"; expect((await f.speak()).ok).toBe(false);
+  expect(await f.controller.request({ type: "preview", jobId: "bad", text: "untrusted" })).toMatchObject({ ok: false, code: "invalid" });
+  f.source.messages[0]!.status = "complete"; f.source.messages[0]!.text = "x".repeat(CHAT_SPEECH_LIMITS.text + 1);
+  expect(await f.speak()).toMatchObject({ ok: false, code: "text" });
+  expect(f.synthesize).not.toHaveBeenCalled();
+});
+it("R151 cancels replaced owners and drops old audio while an unrelated stop cannot affect the new job", async () => {
+  const f = fixture(), finish: ((value: SynthesizedAudio) => void)[] = [];
+  f.synthesize.mockImplementation(async request => { f.requests.push(request); return await new Promise<SynthesizedAudio>(resolve => finish.push(resolve)); });
+  await f.speak("old"); await tick();
+  f.source.revision++; f.controller.sourceChanged(); expect(f.cancel).toHaveBeenCalledWith("old");
+  await f.speak("new"); await tick();
+  await f.controller.request({ type: "stop", jobId: "old" });
+  finish[0]!(audio()); await tick(); expect(f.events.filter(event => event.type === "audio")).toHaveLength(0);
+  finish[1]!(audio()); await tick(); expect(f.events.filter(event => event.type === "audio")).toEqual([expect.objectContaining({ jobId: "new", sourceRevision: 5 })]);
+  f.source.activeId = "chat-b"; f.controller.sourceChanged();
+  expect((await f.controller.request({ type: "state" })).snapshot.job?.status).toBe("stopped");
+});
+it("R151 settings use revision checks, preserve save failure and preview text comes from main", async () => {
+  const f = fixture();
+  expect(await f.controller.request({ type: "settings", expectedRevision: 1, value: { enabled: true, voiceId: "voice-a", rate: 1, volume: 1 } })).toMatchObject({ ok: false, code: "conflict" });
+  expect(f.writeSettings).not.toHaveBeenCalled();
+  f.writeSettings.mockRejectedValueOnce(new Error("private disk path"));
+  const failed = await f.controller.request({ type: "settings", expectedRevision: 2, value: { enabled: false, voiceId: "voice-a", rate: 1, volume: 1 } });
+  expect(failed).toMatchObject({ ok: false, code: "storage", snapshot: { settingsRevision: 2, settings: { enabled: true } } });
+  expect(JSON.stringify(failed)).not.toContain("private disk path");
+  await f.controller.request({ type: "preview", jobId: "preview" }); await tick();
+  expect(f.requests[0]!.text).toContain("这是朗读预览");
+  expect(f.events.find(event => event.type === "audio")).toMatchObject({ kind: "preview", chatId: null, messageId: null, sourceRevision: null });
+  expect(await f.controller.request({ type: "settings", expectedRevision: 2, value: { enabled: true, voiceId: "voice-a", rate: 1.2, volume: 0.2 } })).toMatchObject({ ok: true, snapshot: { settingsRevision: 3 } });
+  expect(f.cancel).toHaveBeenCalledWith("preview");
+});
+it("R151 a delayed settings read cannot revive a stopped request or replace a newer requested job", async () => {
+  const f = fixture(), record: ChatSpeechSettingsRecord = { revision: 2, value: { enabled: true, voiceId: "voice-a", rate: 0.8, volume: 0.4 } };
+  let release!: (value: ChatSpeechSettingsRecord) => void;
+  f.readSettings.mockImplementationOnce(() => new Promise(resolve => { release = resolve; }));
+  const old = f.speak("delayed-old");
+  expect((await f.speak("newer")).ok).toBe(true); await tick();
+  release(record); expect(await old).toMatchObject({ ok: false, code: "stale" }); await tick();
+  expect(f.requests.map(request => request.utteranceId)).toEqual(["newer"]);
+  f.readSettings.mockImplementationOnce(() => new Promise(resolve => { release = resolve; }));
+  const pending = f.speak("cancel-before-ack");
+  await f.controller.request({ type: "stop", jobId: "cancel-before-ack" });
+  release(record); expect(await pending).toMatchObject({ ok: false, code: "stale" }); await tick();
+  expect(f.requests.map(request => request.utteranceId)).toEqual(["newer"]);
+  f.readSettings.mockImplementationOnce(() => new Promise(resolve => { release = resolve; }));
+  const preview = f.controller.request({ type: "preview", jobId: "host-cancelled-preview" });
+  f.controller.cancel(); release(record);
+  expect(await preview).toMatchObject({ ok: false, code: "stale" }); await tick();
+  expect(f.requests.map(request => request.utteranceId)).toEqual(["newer"]);
+  expect(f.cancel).toHaveBeenCalledWith("newer");
+});
+it("R151 malformed PCM and a timed-out engine cannot produce a successful or late-audio result", async () => {
+  const f = fixture(); f.synthesize.mockResolvedValueOnce({ samples: new Int16Array(10), sampleRate: 0, durationMs: 1 });
+  await f.speak(); await tick(); expect((await f.controller.request({ type: "state" })).snapshot.job?.status).toBe("failed");
+  expect(f.events.some(event => event.type === "audio")).toBe(false);
+  vi.useFakeTimers(); let finish!: (value: SynthesizedAudio) => void;
+  f.synthesize.mockImplementation(async () => await new Promise<SynthesizedAudio>(resolve => { finish = resolve; }));
+  await f.speak("timeout"); await vi.advanceTimersByTimeAsync(1);
+  await vi.advanceTimersByTimeAsync(CHAT_SPEECH_LIMITS.jobTimeoutMs);
+  expect((await f.controller.request({ type: "state" })).snapshot.job).toMatchObject({ status: "failed", message: "朗读合成超时，已停止。" });
+  finish(audio()); await Promise.resolve(); expect(f.events.some(event => event.type === "audio")).toBe(false);
+});

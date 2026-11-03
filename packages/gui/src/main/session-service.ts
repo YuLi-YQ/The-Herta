@@ -8,6 +8,9 @@ import { createGoalCommands } from "./goal-commands.js";
 import { createPlanCommands } from "./plan-commands.js";
 import { createCompactCommands } from "./compact-commands.js";
 import { createHertaChat } from "./herta-chat.js";
+import { createChatSpeechController } from "./chat-speech-controller.js";
+import { createChatSpeechSettingsStore } from "./chat-speech-settings.js";
+import { CHAT_LOCAL_VOICES, CHAT_MODEL_ID, createLocalChatSpeechEngine } from "./tts/chat-local-engine.js";
 import { createChatFileReader } from "./chat-file-import.js";
 import { prepareAttachedImage } from "./prepare-image.js";
 import { createChatFileSaver } from "./chat-file-export.js";
@@ -700,6 +703,22 @@ export function createSessionService(
     join(app.getPath("userData"), "herta-chat.json"),
     {isWorkbenchBusy: () => Boolean(host?.activeSession?.turnInFlight)},
   );
+  const chatSpeechSettings = createChatSpeechSettingsStore(join(app.getPath("userData"), "chat-speech.json"));
+  const chatSpeechEngine = createLocalChatSpeechEngine({
+    modelRoot: app.isPackaged
+      ? join(process.resourcesPath, "tts", CHAT_MODEL_ID)
+      : join(app.getAppPath(), "..", "..", "data", "tts", CHAT_MODEL_ID),
+    workerPath: join(__dirname, "tts-worker.cjs"),
+    startDir: app.getAppPath(), isPackaged: app.isPackaged, resourcesPath: process.resourcesPath,
+  });
+  const chatSpeech = createChatSpeechController({
+    readSource: () => hertaChat.snapshot(),
+    readSettings: chatSpeechSettings.read,
+    writeSettings: chatSpeechSettings.write,
+    voices: () => CHAT_LOCAL_VOICES,
+    engine: chatSpeechEngine.engine,
+    emit: event => { if (!wc.isDestroyed()) wc.send(EVT.chatSpeech, event); },
+  });
   const management = createWorkbenchManagement({
     profile: app.getPath("userData"),
     sessions: () =>
@@ -954,10 +973,16 @@ export function createSessionService(
     handle(CMD.getChatGoal, (_event, id) => goals.getChatGoal(id));
     handle(CMD.updateChatGoal, (_event, id, revision, action) => goals.updateChatGoal(id, revision, action));
     handle("herta-chat:image", (_event, chatId, messageId, index) => hertaChat.readImage(chatId, messageId, index));
-    handle("herta-chat:snapshot", () => hertaChat.snapshot());
-    handle("herta-chat:send", (_event, input) => hertaChat.send(input));
-    handle("herta-chat:stop", () => hertaChat.stop());
-    handle("herta-chat:manage", (_event, action) => action?.type === "storage" ? hertaChat.inspectStorage() : hertaChat.manage(action));
+    handle(CMD.chatSpeech, (_event, input) => chatSpeech.request(input));
+    handle("herta-chat:snapshot", () => { chatSpeech.sourceChanged(); return hertaChat.snapshot(); });
+    handle("herta-chat:send", (_event, input) => { chatSpeech.cancel(); return hertaChat.send(input); });
+    handle("herta-chat:stop", () => { chatSpeech.cancel(); return hertaChat.stop(); });
+    handle("herta-chat:manage", (_event, action) => {
+      if (["select", "create", "archive", "restore", "clear", "delete"].includes(action?.type)) chatSpeech.cancel();
+      const result = action?.type === "storage" ? hertaChat.inspectStorage() : hertaChat.manage(action);
+      chatSpeech.sourceChanged();
+      return result;
+    });
     const saveChatFile = createChatFileSaver({directory: app.getPath("documents"), choose: defaultPath => dialog.showSaveDialog(win, {defaultPath})});
     const chatFiles = createChatFileReader();
     handle("herta-chat:parse-file", (_event, name, bytes, job) =>
@@ -2016,6 +2041,8 @@ export function createSessionService(
   }
 
   async function dispose(): Promise<void> {
+    chatSpeech.dispose();
+    chatSpeechEngine.dispose();
     executablePlugins.dispose();
     activation.release();
     await hertaChat.dispose();

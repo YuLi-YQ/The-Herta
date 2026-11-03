@@ -17,6 +17,22 @@ function clipboard() {
   return writeText;
 }
 describe("message reading", () => {
+  it("R151 renders manual speech beside unchanged text and invokes only an explicit click", () => {
+    const speak = vi.fn();
+    const { rerender } = render(<MessageContent text="已完成的回复" speech={{ label: "朗读", disabled: false,
+      title: "手动朗读这条回复", notice: "", failed: false, onClick: speak }} />);
+    expect(screen.getByText("已完成的回复")).toBeTruthy();
+    expect(speak).not.toHaveBeenCalled();
+    fireEvent.click(screen.getByRole("button", { name: "朗读" }));
+    expect(speak).toHaveBeenCalledTimes(1);
+    rerender(<MessageContent text="已完成的回复" speech={{ label: "停止朗读", disabled: false,
+      title: "停止当前朗读", notice: "正在朗读", failed: false, onClick: speak }} />);
+    expect(screen.getByRole("button", { name: "停止朗读" })).toBeTruthy();
+    expect(screen.getByText("正在朗读")).toBeTruthy();
+    rerender(<MessageContent text="无朗读功能的回复" />);
+    expect(screen.queryByRole("button", { name: "朗读" })).toBeNull();
+    expect(screen.getByRole("button", { name: "复制原文" })).toBeTruthy();
+  });
   it("renders markdown without executing HTML, images or dangerous URLs", () => {
     const { container } = render(
       <MessageContent

@@ -1,4 +1,5 @@
 export const CMD = {
+  chatSpeech: "herta-chat:speech",
   promptPlugins: "plugins:prompts",
   executablePlugins: "plugins:executables",
   getRoundSummaries: "session:getRoundSummaries",
@@ -121,6 +122,7 @@ export const CMD = {
 } as const;
 
 export const EVT = {
+  chatSpeech: "herta-chat:speech-event",
   record: "session:record",
   overlay: "session:overlay",
   speech: "session:speech",

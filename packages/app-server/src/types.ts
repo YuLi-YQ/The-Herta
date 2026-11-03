@@ -166,6 +166,10 @@ export interface SynthesisRequest {
   readonly seq: number;
   readonly text: string;
   readonly lang: "zh" | "en";
+  /** Optional host-selected local voice; absent preserves the original speaker. */
+  readonly speakerId?: number;
+  /** Optional synthesis rate, 0.6–1.5; absent preserves the original rate. */
+  readonly speed?: number;
   /** `low`: synthesize when nothing else is queued — the veto reaction's
    *  filler (ADR 0042 §7b), armed as early as the reply's first unit is in
    *  flight and never allowed ahead of the reply's own sentences. Absent

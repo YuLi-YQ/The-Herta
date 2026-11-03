@@ -25,6 +25,7 @@
  * Paths are relative to `packages/gui/`.
  */
 export const DOM_FREE_TESTS = [
+  "src/main/chat-speech-controller.test.ts",
   "src/main/plugins/plugin-network-egress.test.ts",
   "src/main/plugins/plugin-network-settings-store.test.ts",
   "src/main/plugins/plugin-workshop-controller.test.ts",

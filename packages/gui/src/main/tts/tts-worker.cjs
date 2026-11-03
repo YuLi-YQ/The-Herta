@@ -134,8 +134,8 @@ async function drain() {
         // reference (2026-09-05). At 1.0 sherpa's output is the raw model
         // output to the millisecond.
         const gc = new sherpa.GenerationConfig({
-          sid: 0,
-          speed: 1.0,
+          sid: req.speakerId ?? 0,
+          speed: req.speed ?? 1.0,
           silenceScale: 1.0,
         });
         // SYNCHRONOUS generate, not generateAsync. Under Electron's
@@ -239,6 +239,11 @@ process.parentPort.on("message", (evt) => {
     return;
   }
   if (data.type === "synth") {
+    if ((data.speakerId !== undefined && (!Number.isInteger(data.speakerId) || data.speakerId < 0 || data.speakerId > 4095))
+      || (data.speed !== undefined && (!Number.isFinite(data.speed) || data.speed < 0.6 || data.speed > 1.5))) {
+      reply({ type: "synthError", id: data.id, message: "invalid voice parameters" });
+      return;
+    }
     if (tts === null) {
       reply({
         type: "synthError",
@@ -254,6 +259,8 @@ process.parentPort.on("message", (evt) => {
       seq: data.seq,
       text: data.text,
       lang: data.lang,
+      speakerId: data.speakerId,
+      speed: data.speed,
       low: data.low === true,
     });
     void drain();

@@ -1,0 +1,92 @@
+import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
+import { DEFAULT_CHAT_SPEECH_SETTINGS, type ChatSpeechSettings as Preferences } from "../../../shared/chat-speech.js";
+import { useChatSpeech } from "../../voice/useChatSpeech.js";
+import type { ProviderEditorControl } from "./ProviderSettings.js";
+import { SettingRow } from "./SettingRow.js";
+import { Toggle } from "./Toggle.js";
+import "./chat-speech-settings.css";
+
+/** Manual chat speech only. No automatic playback, model download or cloud controls. */
+export function ChatSpeechSettings({ active = true, onControl }: {
+  readonly active?: boolean;
+  readonly onControl?: (control: ProviderEditorControl) => void;
+}) {
+  const { client, view } = useChatSpeech(), snapshot = view.snapshot;
+  const [base, setBase] = useState<{ revision: number; value: Preferences } | null>(null);
+  const [draft, setDraft] = useState<Preferences>({ ...DEFAULT_CHAT_SPEECH_SETTINGS });
+  const [saving, setSaving] = useState(false), [notice, setNotice] = useState(""), [error, setError] = useState("");
+  const mounted = useRef(true);
+  const dirty = !!base && JSON.stringify(draft) !== JSON.stringify(base.value);
+  useEffect(() => { mounted.current = true; return () => { mounted.current = false; }; }, []);
+  useLayoutEffect(() => { client.setPreviewActive(active); return () => client.setPreviewActive(false); }, [client, active]);
+  useEffect(() => {
+    if (snapshot && (!base || !dirty) && snapshot.settingsRevision !== base?.revision) {
+      setBase({ revision: snapshot.settingsRevision, value: snapshot.settings }); setDraft(snapshot.settings);
+    }
+  }, [snapshot, base, dirty]);
+  const save = useCallback(async () => {
+    if (!base || saving) return false;
+    setSaving(true); setError(""); setNotice("");
+    try {
+      const reply = await client.saveSettings(base.revision, draft);
+      if (!mounted.current) return false;
+      if (!reply.ok) { setError(reply.message); return false; }
+      setBase({ revision: reply.snapshot.settingsRevision, value: reply.snapshot.settings }); setDraft(reply.snapshot.settings);
+      setNotice("已保存"); return true;
+    } catch { if (mounted.current) setError("语音设置未保存，请重试。"); return false; }
+    finally { if (mounted.current) setSaving(false); }
+  }, [base, saving, client, draft]);
+  useEffect(() => { onControl?.({ dirty, busy: saving, save }); }, [onControl, dirty, saving, save]);
+  useEffect(() => () => onControl?.({ dirty: false, busy: false, save: async () => true }), [onControl]);
+  const edit = (change: Partial<Preferences>) => { setDraft(current => ({ ...current, ...change })); setNotice(""); setError(""); };
+  const reload = async () => {
+    try {
+      const reply = await client.refresh(); if (!mounted.current) return;
+      setBase({ revision: reply.snapshot.settingsRevision, value: reply.snapshot.settings }); setDraft(reply.snapshot.settings);
+      setError(reply.ok ? "" : reply.message); setNotice(reply.ok ? "已重新读取设置" : "");
+    } catch { if (mounted.current) setError("语音状态暂不可用，请重试。"); }
+  };
+  const preview = view.owner?.kind === "preview", playing = preview && (view.phase === "preparing" || view.phase === "playing");
+  const unavailable = !client.supported ? "" : !snapshot ? "正在读取语音状态…" : snapshot.settingsError
+    ?? (!snapshot.availability.available ? snapshot.availability.message ?? "语音模型尚未就绪。" : "");
+  const voices = snapshot?.voices ?? [];
+  const knownVoice = voices.some(voice => voice.id === draft.voiceId);
+  const disabled = !base || saving || !client.supported;
+  const canPreview = !!snapshot?.settings.enabled && snapshot.availability.available && !snapshot.settingsError && !dirty && !saving;
+  return (
+    <form className="chat-speech-settings" onSubmit={event => { event.preventDefault(); void save(); }}>
+      <p className="settings-intro">手动朗读独立聊天中已完成的回复。文字照常显示，只有点击“朗读”才会出声。</p>
+      <SettingRow title="启用手动朗读" description="默认关闭。启用后，黑塔回复下方提供朗读与停止按钮。"
+        control={<Toggle ariaLabel="启用手动朗读" checked={draft.enabled} disabled={disabled || !voices.length}
+          onChange={enabled => edit({ enabled, voiceId: draft.voiceId || voices[0]?.id || "" })} />} />
+      {unavailable && <p className="settings-note" role="status">{unavailable}</p>}
+      {!client.supported && <p role="status">当前应用尚未提供聊天朗读，请更新后再试。</p>}
+      <div className="chat-speech-fields">
+        <label htmlFor="chat-speech-voice">音色</label>
+        <select id="chat-speech-voice" value={knownVoice ? draft.voiceId : ""} disabled={disabled || !voices.length}
+          onChange={event => edit({ voiceId: event.target.value })}>
+          <option value="" disabled>{voices.length ? "选择音色" : "暂无可用音色"}</option>
+          {voices.map(voice => <option key={voice.id} value={voice.id}>{voice.label}{voice.language ? ` · ${voice.language}` : ""}</option>)}
+        </select>
+        <label htmlFor="chat-speech-rate">语速 <output htmlFor="chat-speech-rate">{draft.rate.toFixed(2)} 倍</output></label>
+        <input id="chat-speech-rate" type="range" min="0.6" max="1.5" step="0.05" value={draft.rate} disabled={disabled}
+          onChange={event => edit({ rate: Number(event.target.value) })} />
+        <label htmlFor="chat-speech-volume">音量 <output htmlFor="chat-speech-volume">{Math.round(draft.volume * 100)}%</output></label>
+        <input id="chat-speech-volume" type="range" min="0" max="1" step="0.05" value={draft.volume} disabled={disabled}
+          onChange={event => edit({ volume: Number(event.target.value) })} />
+      </div>
+      <p className="settings-note">保存后用于下一次朗读。试听使用固定文字与已保存设置，不读取聊天内容。</p>
+      <div className="chat-speech-buttons">
+        <button type="submit" disabled={disabled || !dirty || (draft.enabled && !knownVoice)}>{saving ? "正在保存…" : "保存设置"}</button>
+        <button type="button" disabled={!playing && !canPreview} onClick={() => { if (playing) client.stop("preview"); else void client.preview(); }}>
+          {playing ? "停止试听" : "试听"}
+        </button>
+      </div>
+      {dirty && <p className="settings-note">有未保存修改；保存后可试听。</p>}
+      {preview && view.message && <p role={view.phase === "failed" ? "alert" : "status"}>{view.message}</p>}
+      {notice && <p role="status">{notice}</p>}
+      {error && <div role="alert"><p>{error}</p><button type="button" disabled={saving} onClick={() => void reload()}>重新读取并放弃本次修改</button></div>}
+      {!snapshot && view.message && <div role="alert"><p>{view.message}</p><button type="button" onClick={() => void reload()}>重新读取</button></div>}
+    </form>
+  );
+}
