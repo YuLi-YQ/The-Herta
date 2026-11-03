@@ -1,4 +1,6 @@
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import * as nodePath from "node:path";
+import { runInNewContext } from "node:vm";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -78,13 +80,14 @@ function makeBundle(root: string): string {
   return root;
 }
 
-function setup(over: { enabled?: () => boolean } = {}) {
+function setup(over: { enabled?: () => boolean; modelKind?: "kokoro" | "vits-zh" } = {}) {
   const modelRoot = makeBundle(tmp());
   const synth = createTtsSynthesizer({
     modelRoots: [modelRoot],
     workerPath: "/fake/tts-worker.cjs",
     sherpaPath: "/fake/sherpa-onnx.js",
     enabled: over.enabled ?? (() => true),
+    ...(over.modelKind === undefined ? {} : { modelKind: over.modelKind }),
     log: () => undefined,
   });
   return { synth, modelRoot };
@@ -94,7 +97,7 @@ function setup(over: { enabled?: () => boolean } = {}) {
 function ready(): FakeChild {
   const child = children[children.length - 1];
   if (child === undefined) throw new Error("no worker forked");
-  child.emit({ type: "ready", sampleRate: 24000 });
+  child.emit({ type: "ready", sampleRate: 24000, numSpeakers: 174 });
   return child;
 }
 
@@ -296,6 +299,7 @@ describe("createTtsSynthesizer", () => {
       type: "init",
       modelRoot,
       modelFile: "model.int8-81mb.onnx",
+      modelKind: "kokoro",
       effect: "terminal_textured",
       sherpaPath: "/fake/sherpa-onnx.js",
     });
@@ -627,5 +631,116 @@ describe("R151 worker ownership", () => {
     expect(request).toMatchObject({ speakerId: 3, speed: 0.75 });
     replacement.emit({ type: "audio", id: request.id, samples: new Int16Array(24), sampleRate: 24000, durationMs: 1 });
     expect(await next).not.toBeNull(); synth.dispose();
+  });
+});
+
+/** Execute the real worker protocol with a fake native addon; no model/network. */
+function workerHarness(metadata = { sampleRate: 22050, numSpeakers: 174 }) {
+  const replies: Record<string, unknown>[] = [], configs: Record<string, unknown>[] = [];
+  const generate = vi.fn((_request: unknown) => ({ samples: new Float32Array([0.1, -0.2]), sampleRate: metadata.sampleRate }));
+  const mapText = vi.fn((text: string) => `mapped:${text}`);
+  const makeMapper = vi.fn(() => ({ punctuation: true, english: true, toSherpaText: mapText }));
+  const readText = vi.fn(() => "fixture");
+  let dispatch!: (event: { data: Record<string, unknown> }) => void;
+  let cwd = join(tmpdir(), "herta-vits-virtual-only");
+  runInNewContext(readFileSync(join(__dirname, "tts-worker.cjs"), "utf8"), {
+    __dirname: cwd, Int16Array, Float32Array, setImmediate,
+    process: { cwd: () => cwd, chdir: (next: string) => { cwd = next; }, exit: vi.fn(), parentPort: {
+      postMessage: (value: Record<string, unknown>) => replies.push(value),
+      on: (_name: string, handler: typeof dispatch) => { dispatch = handler; },
+    } },
+    require: (name: string) => {
+      if (name === "node:path") return nodePath;
+      if (name === "node:os") return { availableParallelism: () => 2 };
+      if (name === "node:fs") return { readFileSync: readText };
+      if (name.endsWith("comm-channel-effect.cjs")) return { COMM_CHANNEL_PRESETS: {}, applyCommChannel: vi.fn() };
+      if (name.endsWith("sherpa-punctuation.cjs")) return { createSherpaTextMapper: makeMapper };
+      if (name === "fake-sherpa") return {
+        OfflineTts: class { sampleRate = metadata.sampleRate; numSpeakers = metadata.numSpeakers; generate = generate;
+          constructor(config: Record<string, unknown>) { configs.push(config); } },
+        GenerationConfig: class { constructor(options: Record<string, unknown>) { Object.assign(this, options); } },
+      };
+      throw Error("Unexpected worker dependency");
+    },
+  });
+  return { replies, configs, generate, makeMapper, mapText, readText,
+    send: (data: Record<string, unknown>) => dispatch({ data }),
+    init: (extra: Record<string, unknown> = {}) => dispatch({ data: { type: "init", modelRoot: cwd, modelFile: "model.onnx", sherpaPath: "fake-sherpa", effect: "none", ...extra } }),
+  };
+}
+
+describe("VITS fixed worker layout", () => {
+  it("nativeFloatNaN rejects corrupt native audio instead of emitting silent PCM", async () => {
+    const worker = workerHarness({ sampleRate: 24000, numSpeakers: 1 }); worker.init();
+    const invalid = [
+      { samples: new Float32Array([0.2, NaN]), sampleRate: 24000 },
+      { samples: new Float32Array([Infinity]), sampleRate: 24000 },
+      { samples: new Float32Array([-Infinity]), sampleRate: 24000 },
+      { samples: new Float32Array(), sampleRate: 24000 },
+      { samples: new Float32Array([0.2]), sampleRate: 22050 },
+    ];
+    for (const [index, audio] of invalid.entries()) {
+      worker.generate.mockReturnValueOnce(audio);
+      worker.send({ type: "synth", id: index, utteranceId: `invalid-${index}`, text: "检查音频", lang: "zh", speakerId: 0 });
+      await new Promise<void>(resolve => setImmediate(resolve));
+      expect(worker.replies.at(-1)).toMatchObject({ type: "synthError", id: index,
+        message: index < 3 ? "non-finite native audio output" : "invalid native audio output" });
+    }
+    expect(worker.replies.some(reply => reply.type === "audio")).toBe(false);
+    worker.generate.mockReturnValueOnce({ samples: new Float32Array([-1, 0, 1]), sampleRate: 24000 });
+    worker.send({ type: "synth", id: 9, utteranceId: "valid", text: "正常音频", lang: "zh", speakerId: 0 });
+    await new Promise<void>(resolve => setImmediate(resolve));
+    expect(worker.replies.at(-1)).toMatchObject({ type: "audio", id: 9, sampleRate: 24000, samples: new Int16Array([-32768, 0, 32767]) });
+  });
+  it("VITS branch uses its fixed Chinese frontend and original text while default Kokoro retains its mapper", async () => {
+    const vits = workerHarness(); vits.init({ modelKind: "vits-zh" });
+    expect(vits.configs[0]).toMatchObject({ model: { vits: { model: "model.onnx", tokens: "frontend/tokens.txt", lexicon: "frontend/lexicon.txt" }, provider: "cpu" },
+      ruleFsts: "frontend/phone.fst,frontend/date.fst,frontend/number.fst" });
+    expect((vits.configs[0]!.model as Record<string, unknown>).kokoro).toBeUndefined();
+    expect(vits.makeMapper).not.toHaveBeenCalled(); expect(vits.readText).not.toHaveBeenCalled();
+    expect(vits.replies[0]).toMatchObject({ type: "ready", sampleRate: 22050, numSpeakers: 174, placeholders: false });
+    vits.send({ type: "synth", id: 1, utteranceId: "vits", seq: 0, text: "你好，世界。", lang: "zh", speakerId: 173, speed: 0.8 });
+    await new Promise<void>(resolve => setImmediate(resolve));
+    expect(vits.generate).toHaveBeenCalledWith(expect.objectContaining({ text: "你好，世界。", generationConfig: expect.objectContaining({ sid: 173, speed: 0.8 }), enableExternalBuffer: false }));
+    expect(vits.replies.at(-1)).toMatchObject({ type: "audio", sampleRate: 22050 });
+    const kokoro = workerHarness(); kokoro.init();
+    expect(kokoro.configs[0]!.model).toHaveProperty("kokoro"); expect(kokoro.makeMapper).toHaveBeenCalledOnce();
+    kokoro.send({ type: "synth", id: 2, utteranceId: "old", seq: 0, text: "旧模式。", lang: "zh" });
+    await new Promise<void>(resolve => setImmediate(resolve));
+    expect(kokoro.generate).toHaveBeenCalledWith(expect.objectContaining({ text: "mapped:旧模式。" }));
+  });
+  it("VITS branch rejects out-of-model speakers in both coordinator and worker before native generation", async () => {
+    const worker = workerHarness(); worker.init({ modelKind: "vits-zh" });
+    for (const speakerId of [-1, 174, 1.5]) worker.send({ type: "synth", id: speakerId, utteranceId: "invalid", text: "不应合成", lang: "zh", speakerId });
+    expect(worker.generate).not.toHaveBeenCalled(); expect(worker.replies.slice(1).every(reply => reply.type === "synthError")).toBe(true);
+    const { synth } = setup({ modelKind: "vits-zh" });
+    try {
+      const invalid = synth.synthesize({ ...REQ, speakerId: 174 }); const child = ready();
+      expect(child.sent[0]).toMatchObject({ type: "init", modelKind: "vits-zh" });
+      await expect(invalid).resolves.toBeNull();
+      expect(child.sent.some(value => (value as { type: string }).type === "synth")).toBe(false);
+      const valid = synth.synthesize({ ...REQ, speakerId: 173 }); await Promise.resolve();
+      const request = child.sent.at(-1) as { id: number; speakerId: number };
+      expect(request.speakerId).toBe(173); child.emit({ type: "synthError", id: request.id, cancelled: true });
+      await expect(valid).resolves.toBeNull();
+    } finally { synth.dispose(); }
+  });
+  it("VITS branch refuses unknown kinds and invalid model metadata without a usable worker", async () => {
+    for (const modelKind of ["script", null]) {
+      const unknown = workerHarness(); unknown.init({ modelKind });
+      expect(unknown.configs).toHaveLength(0); expect(unknown.replies[0]).toMatchObject({ type: "initError" });
+      const invalidKind = setup({ modelKind: modelKind as "vits-zh" }).synth;
+      try { expect(invalidKind.available()).toBe(false); await expect(invalidKind.synthesize(REQ)).resolves.toBeNull(); expect(children).toHaveLength(0); }
+      finally { invalidKind.dispose(); }
+    }
+    for (const metadata of [{ sampleRate: 0, numSpeakers: 174 }, { sampleRate: 22050, numSpeakers: 0 }]) {
+      const worker = workerHarness(metadata); worker.init({ modelKind: "vits-zh" });
+      expect(worker.replies[0]).toMatchObject({ type: "initError" });
+      worker.send({ type: "synth", id: 1, utteranceId: "invalid", speakerId: 0 }); expect(worker.generate).not.toHaveBeenCalled();
+      const { synth } = setup({ modelKind: "vits-zh" });
+      try { const pending = synth.synthesize(REQ); const child = children.at(-1)!; child.emit({ type: "ready", ...metadata });
+        await expect(pending).resolves.toBeNull(); expect(child.killed()).toBe(true); }
+      finally { synth.dispose(); }
+    }
   });
 });

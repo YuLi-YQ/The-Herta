@@ -70,6 +70,7 @@ type WorkerMessage =
   | {
       readonly type: "ready";
       readonly sampleRate: number;
+      readonly numSpeakers: number;
       readonly effect?: string;
     }
   | { readonly type: "initError"; readonly message: string }
@@ -104,6 +105,8 @@ export interface TtsSynthesizerOpts {
   readonly modelRoots: readonly string[];
   /** The ONNX graph inside the bundle. Default `TTS_MODEL_FILE`. */
   readonly modelFile?: string;
+  /** Host-selected fixed model layout; never a renderer/native configuration. */
+  readonly modelKind?: "kokoro" | "vits-zh";
   /** Comm-channel preset the worker applies to every unit (`"none"` for
    *  the dry voice). Default `TTS_EFFECT` — the station-terminal sound. */
   readonly effect?: string;
@@ -152,6 +155,8 @@ export interface TtsSynthesizer extends SpeechSynthesizer {
 }
 
 export function createTtsSynthesizer(opts: TtsSynthesizerOpts): TtsSynthesizer {
+  const modelKind = opts.modelKind === undefined ? "kokoro" : opts.modelKind;
+  const modelKindOk = modelKind === "kokoro" || modelKind === "vits-zh";
   const log =
     opts.log ?? ((line: string) => console.log(`[herta-tts] ${line}`));
   // Probed at construction and again on `refreshBundle()`: the bundle is a
@@ -187,9 +192,10 @@ export function createTtsSynthesizer(opts: TtsSynthesizerOpts): TtsSynthesizer {
   let worker: UtilityProcess | null = null;
   let ready: Promise<void> | null = null;
   let workerGeneration = 0;
+  let workerSpeakers: number | null = null;
   let stopInitialization: (() => void) | null = null;
   let restarts = 0;
-  let failed = false;
+  let failed = !modelKindOk;
   let disposed = false;
 
   if (opts.probeInBackground === true) {
@@ -266,6 +272,7 @@ export function createTtsSynthesizer(opts: TtsSynthesizerOpts): TtsSynthesizer {
 
   const teardown = (): void => {
     workerGeneration += 1;
+    workerSpeakers = null;
     const stopInit = stopInitialization;
     stopInitialization = null;
     stopInit?.();
@@ -331,6 +338,12 @@ export function createTtsSynthesizer(opts: TtsSynthesizerOpts): TtsSynthesizer {
             settled = true;
             clearTimeout(initDeadline);
             stopInitialization = null;
+            if (!Number.isInteger(msg.sampleRate) || msg.sampleRate < 8000 || msg.sampleRate > 48000
+              || !Number.isInteger(msg.numSpeakers) || msg.numSpeakers < 1 || msg.numSpeakers > 4096) {
+              reject(new Error("invalid TTS model metadata"));
+              return;
+            }
+            workerSpeakers = msg.numSpeakers;
             log(
               `worker ready (sampleRate ${msg.sampleRate}, effect ${msg.effect ?? "none"})`,
             );
@@ -375,6 +388,7 @@ export function createTtsSynthesizer(opts: TtsSynthesizerOpts): TtsSynthesizer {
         const ours = worker === child;
         if (ours) {
           worker = null;
+          workerSpeakers = null;
           ready = null;
           stopInitialization = null;
           rejectAll();
@@ -394,6 +408,7 @@ export function createTtsSynthesizer(opts: TtsSynthesizerOpts): TtsSynthesizer {
         type: "init",
         modelRoot,
         modelFile: opts.modelFile ?? TTS_MODEL_FILE,
+        modelKind,
         effect: opts.effect ?? TTS_EFFECT,
         sherpaPath: opts.sherpaPath,
       });
@@ -441,6 +456,7 @@ export function createTtsSynthesizer(opts: TtsSynthesizerOpts): TtsSynthesizer {
       }
       const child = worker;
       if (child === null || generation !== workerGeneration || disposed || !opts.enabled() || cancelledUtterances.has(req.utteranceId)) return null;
+      if (workerSpeakers === null || (req.speakerId ?? 0) >= workerSpeakers) return null;
       const id = nextId++;
       return new Promise<SynthesizedAudio | null>((resolve) => {
         const timer = setTimeout(

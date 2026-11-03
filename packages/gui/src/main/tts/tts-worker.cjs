@@ -74,11 +74,16 @@ function nativePath(file) {
   return selected.split(path.sep).join("/");
 }
 
-function createTts(modelRoot, modelFile) {
+function createTts(modelRoot, modelFile, modelKind) {
   const frontend = path.join(modelRoot, "frontend");
+  const vits = modelKind === "vits-zh";
   return new sherpa.OfflineTts({
     model: {
-      kokoro: {
+      ...(vits ? { vits: {
+        model: nativePath(path.join(modelRoot, modelFile)),
+        tokens: nativePath(path.join(frontend, "tokens.txt")),
+        lexicon: nativePath(path.join(frontend, "lexicon.txt")),
+      } } : { kokoro: {
         model: nativePath(path.join(modelRoot, modelFile)),
         voices: nativePath(path.join(modelRoot, "voices.bin")),
         tokens: nativePath(path.join(frontend, "tokens.txt")),
@@ -87,7 +92,7 @@ function createTts(modelRoot, modelFile) {
           nativePath(path.join(frontend, "lexicon-us-en.txt")),
           nativePath(path.join(frontend, "lexicon-zh.txt")),
         ].join(","),
-      },
+      } }),
       debug: false,
       numThreads: Math.max(
         1,
@@ -95,7 +100,7 @@ function createTts(modelRoot, modelFile) {
       ),
       provider: "cpu",
     },
-    ruleFsts: ["phone-zh.fst", "date-zh.fst", "number-zh.fst"]
+    ruleFsts: (vits ? ["phone.fst", "date.fst", "number.fst"] : ["phone-zh.fst", "date-zh.fst", "number-zh.fst"])
       .map((name) => nativePath(path.join(frontend, name)))
       .join(","),
     maxNumSentences: 1,
@@ -162,6 +167,16 @@ async function drain() {
           reply({ type: "synthError", id: req.id, cancelled: true });
           continue;
         }
+        if (!audio || !(audio.samples instanceof Float32Array) || audio.samples.length === 0
+          || !Number.isInteger(audio.sampleRate) || audio.sampleRate < 8000 || audio.sampleRate > 48000
+          || audio.sampleRate !== tts.sampleRate) {
+          throw new Error("invalid native audio output");
+        }
+        // Int16 conversion silently turns NaN into zero. Reject the native
+        // result before any effect or conversion can disguise a failed model.
+        for (const sample of audio.samples) {
+          if (!Number.isFinite(sample)) throw new Error("non-finite native audio output");
+        }
         // The terminal treatment, per unit. Whole-utterance DSP by design
         // (its makeup gain and noise envelope are computed over the unit),
         // and the sample count is unchanged, so the reveal's timing is the
@@ -198,6 +213,11 @@ process.parentPort.on("message", (evt) => {
   const data = evt.data;
   if (data.type === "init") {
     try {
+      tts = null;
+      const modelKind = data.modelKind === undefined ? "kokoro" : data.modelKind;
+      if (modelKind !== "kokoro" && modelKind !== "vits-zh") {
+        throw new Error("unsupported TTS model kind");
+      }
       if (typeof data.modelFile !== "string" || data.modelFile === "") {
         throw new Error("init without a modelFile");
       }
@@ -208,23 +228,29 @@ process.parentPort.on("message", (evt) => {
       effect = wanted;
       sherpa = require(data.sherpaPath);
       process.chdir(data.modelRoot);
-      const fs = require("node:fs");
-      const frontend = path.join(data.modelRoot, "frontend");
-      const readText = (name) => {
-        try {
-          return fs.readFileSync(path.join(frontend, name), "utf8");
-        } catch {
-          return "";
-        }
-      };
-      mapper = createSherpaTextMapper({
-        lexiconZhText: readText("lexicon-zh.txt"),
-        lexiconEnText: readText("lexicon-us-en.txt"),
-      });
-      tts = createTts(data.modelRoot, data.modelFile);
+      mapper = { punctuation: false, english: false, toSherpaText: (t) => t };
+      if (modelKind === "kokoro") {
+        const fs = require("node:fs");
+        const frontend = path.join(data.modelRoot, "frontend");
+        const readText = (name) => {
+          try { return fs.readFileSync(path.join(frontend, name), "utf8"); }
+          catch { return ""; }
+        };
+        mapper = createSherpaTextMapper({
+          lexiconZhText: readText("lexicon-zh.txt"),
+          lexiconEnText: readText("lexicon-us-en.txt"),
+        });
+      }
+      const candidate = createTts(data.modelRoot, data.modelFile, modelKind);
+      if (!Number.isInteger(candidate.sampleRate) || candidate.sampleRate < 8000 || candidate.sampleRate > 48000
+        || !Number.isInteger(candidate.numSpeakers) || candidate.numSpeakers < 1 || candidate.numSpeakers > 4096) {
+        throw new Error("invalid TTS model metadata");
+      }
+      tts = candidate;
       reply({
         type: "ready",
         sampleRate: tts.sampleRate,
+        numSpeakers: tts.numSpeakers,
         effect,
         placeholders: mapper.punctuation,
         english: mapper.english,
@@ -250,6 +276,10 @@ process.parentPort.on("message", (evt) => {
         id: data.id,
         message: "worker not initialized",
       });
+      return;
+    }
+    if ((data.speakerId ?? 0) >= tts.numSpeakers) {
+      reply({ type: "synthError", id: data.id, message: "speaker is not present in this model" });
       return;
     }
     cancelled.delete(data.utteranceId); // a fresh request re-arms the utterance
