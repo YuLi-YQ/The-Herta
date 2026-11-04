@@ -22,14 +22,15 @@ export function createChatSpeechClient(bridge: Pick<HertaBridge, "chatSpeech" | 
   makeId: () => string = () => crypto.randomUUID()) {
   let view: ChatSpeechView = { snapshot: null, owner: null, phase: "idle", message: "" };
   let active: Active | null = null, readers = 0, connected = 0, unsubscribe: (() => void) | undefined;
-  let removeVisibility: (() => void) | undefined;
-  let chatOwner: { chatId: string | null; revision: number; visible: boolean } = { chatId: null, revision: -1, visible: false };
+  // `owns` is whether the chat may hold the lane. Reading keeps going while the window is hidden or
+  // the chat sits behind the workbench (user's call, R156); a chat/source change or settings ends it.
+  let chatOwner: { chatId: string | null; revision: number; owns: boolean } = { chatId: null, revision: -1, owns: false };
   let previewActive = false;
   const listeners = new Set<() => void>();
   const update = (change: Partial<ChatSpeechView>) => { view = { ...view, ...change }; for (const listener of listeners) listener(); };
   const hostStop = (jobId: string) => { void bridge.chatSpeech?.({ type: "stop", jobId }).catch(() => {}); };
   const isOwned = (job: ChatSpeechOwner) => job.kind === "preview" ? previewActive
-    : chatOwner.visible && job.chatId === chatOwner.chatId && job.sourceRevision === chatOwner.revision;
+    : chatOwner.owns && job.chatId === chatOwner.chatId && job.sourceRevision === chatOwner.revision;
   const fail = (job: Active, message: string) => {
     if (active !== job || job.terminal) return;
     job.terminal = true; player.stop(job.jobId); hostStop(job.jobId);
@@ -112,18 +113,13 @@ export function createChatSpeechClient(bridge: Pick<HertaBridge, "chatSpeech" | 
       if (++readers === 1) {
         const generation = ++connected;
         unsubscribe = bridge.onChatSpeech?.(onEvent);
-        if (typeof document !== "undefined") {
-          const hidden = () => { if (document.hidden) stop(); };
-          document.addEventListener("visibilitychange", hidden);
-          removeVisibility = () => document.removeEventListener("visibilitychange", hidden);
-        }
         void request({ type: "state" }).then(reply => {
           if (generation !== connected) return;
           acceptSnapshot(reply.snapshot); if (!reply.ok) update({ message: reply.message });
         }).catch(() => { if (generation === connected) update({ message: "语音状态暂不可用。" }); });
       }
       let released = false;
-      return () => { if (released) return; released = true; if (--readers === 0) { connected++; stop(); unsubscribe?.(); unsubscribe = undefined; removeVisibility?.(); removeVisibility = undefined; player.dispose(); } };
+      return () => { if (released) return; released = true; if (--readers === 0) { connected++; stop(); unsubscribe?.(); unsubscribe = undefined; player.dispose(); } };
     },
     setChatOwner(next: typeof chatOwner) { chatOwner = next; if (active?.kind === "message" && !isOwned(active)) stop("message"); },
     setPreviewActive(value: boolean) { previewActive = value; if (!value) stop("preview"); },

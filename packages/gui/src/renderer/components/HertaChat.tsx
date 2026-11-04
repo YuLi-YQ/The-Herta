@@ -224,10 +224,11 @@ export function HertaChat({
   const composer = useRef<HTMLTextAreaElement>(null);
   const [state, setState] = useState<HertaChatSnapshot>(empty);
   const { client: speech, view: speechView } = useChatSpeech();
+  // Reading carries on behind the workbench (R156); settings takes the lane over for its preview.
   useLayoutEffect(() => {
-    speech.setChatOwner({ chatId: state.activeId, revision: state.revision, visible: visible && !settingsOpen });
-  }, [speech, state.activeId, state.revision, visible, settingsOpen]);
-  useLayoutEffect(() => () => { speech.setChatOwner({ chatId: null, revision: -1, visible: false }); }, [speech]);
+    speech.setChatOwner({ chatId: state.activeId, revision: state.revision, owns: !settingsOpen });
+  }, [speech, state.activeId, state.revision, settingsOpen]);
+  useLayoutEffect(() => () => { speech.setChatOwner({ chatId: null, revision: -1, owns: false }); }, [speech]);
   const messageSpeech = (messageId: string) => {
     const own = speechView.owner?.kind === "message" && speechView.owner.chatId === state.activeId
       && speechView.owner.messageId === messageId && speechView.owner.sourceRevision === state.revision;

@@ -13,7 +13,8 @@ export const CHAT_SPEECH_EFFECTS: readonly { readonly id: ChatSpeechEffect; read
   Object.freeze({ id: "none" as const, label: "原声" }),
   Object.freeze({ id: "terminal_textured" as const, label: "通信质感" }),
 ]);
-export const DEFAULT_CHAT_SPEECH_SETTINGS: ChatSpeechSettings = Object.freeze({ enabled: false, voiceId: "", rate: 1, volume: 0.8, effect: "none" });
+/** `rate` 1.2 is the user's pick from the R156 speed auditions; a saved rate is never changed. */
+export const DEFAULT_CHAT_SPEECH_SETTINGS: ChatSpeechSettings = Object.freeze({ enabled: false, voiceId: "", rate: 1.2, volume: 0.8, effect: "none" });
 export const CHAT_SPEECH_LIMITS = Object.freeze({ rawText: 64000, text: 6000, units: 32, pcmUnitBytes: 2 * 1024 * 1024, pcmTotalBytes: 16 * 1024 * 1024, jobTimeoutMs: 120000 });
 export interface ChatSpeechVoice { readonly id: string; readonly label: string; readonly language?: string }
 export interface ChatSpeechAvailability { readonly available: boolean; readonly message?: string }

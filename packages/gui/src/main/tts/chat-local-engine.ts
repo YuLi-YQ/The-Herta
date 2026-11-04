@@ -14,7 +14,12 @@ export const CHAT_LOCAL_VOICES = Object.freeze([
   Object.freeze({ id: "herta-e72", label: "黑塔", language: "zh", speakerId: 0 }),
 ]);
 export const CHAT_MODEL_ID = TTS_BUNDLE_ID;
-/** App-owned pronunciation fixes beside the bundle (the bundle stays byte-identical). */
+/**
+ * App-owned pronunciation fixes beside the bundle (the bundle stays byte-identical). The file
+ * cannot hold comments, so its lines are listed here: 上调 as shàng tiáo (the bundle has diào;
+ * R154/R155); 消息 with 息 in the first tone (R156: with the bundle's light 息 the model voices
+ * 消 low and falling; the user chose this reading by ear).
+ */
 export const CHAT_LEXICON_OVERRIDES = "herta-lexicon-overrides.txt";
 const required = [TTS_MODEL_FILE, "voices.bin", "frontend/tokens.txt", "frontend/lexicon-us-en.txt", "frontend/lexicon-zh.txt", "frontend/phone-zh.fst", "frontend/date-zh.fst", "frontend/number-zh.fst"];
 /** Only the application's fixed local model root is admitted; no renderer path, link or junction. */

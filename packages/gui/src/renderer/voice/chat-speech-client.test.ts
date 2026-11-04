@@ -14,7 +14,7 @@ async function setup() {
   const client = createChatSpeechClient({ chatSpeech: call, onChatSpeech: listener => { event = listener; return () => {}; } },
     notify => { playback = notify; return player; }, () => `job-${++sequence}`);
   const disconnect = client.connect(); await Promise.resolve(); await Promise.resolve();
-  client.setChatOwner({ chatId: "chat-a", revision: 3, visible: true });
+  client.setChatOwner({ chatId: "chat-a", revision: 3, owns: true });
   const audio = (jobId: string, seq = 0): ChatSpeechEvent => ({ type: "audio", kind: "message", chatId: "chat-a", messageId: "answer-a",
     sourceRevision: 3, jobId, seq, samples: new Int16Array([1, 2]), sampleRate: 24000, volume: .8 });
   return { client, call, player, disconnect, current, audio, event: (value: ChatSpeechEvent) => event(value), playback: (...args: Parameters<typeof playback>) => playback(...args) };
@@ -54,23 +54,41 @@ describe("R151 manual speech ownership", () => {
     expect(f.player.finish).toHaveBeenCalledWith("job-1"); expect(f.client.getSnapshot().phase).toBe("playing");
     f.playback("job-1", "completed"); expect(f.client.getSnapshot().phase).toBe("completed");
     await f.client.startMessage("chat-a", "answer-a", 3);
-    f.client.setChatOwner({ chatId: "chat-b", revision: 4, visible: true });
+    f.client.setChatOwner({ chatId: "chat-b", revision: 4, owns: true });
     f.event(f.audio("job-2")); expect(f.player.enqueue).toHaveBeenCalledTimes(1);
     expect(f.call).toHaveBeenCalledWith({ type: "stop", jobId: "job-2" });
-    f.client.setChatOwner({ chatId: "chat-a", revision: 3, visible: true });
+    f.client.setChatOwner({ chatId: "chat-a", revision: 3, owns: true });
     await f.client.startMessage("chat-a", "answer-a", 3);
-    f.client.setChatOwner({ chatId: "chat-a", revision: 4, visible: true });
+    f.client.setChatOwner({ chatId: "chat-a", revision: 4, owns: true });
     f.event(f.audio("job-3")); expect(f.player.enqueue).toHaveBeenCalledTimes(1);
+    f.disconnect();
+  });
+  it("R156 keeps reading while the window is hidden and ends only when the chat gives up the lane", async () => {
+    const f = await setup(); await f.client.startMessage("chat-a", "answer-a", 3);
+    f.event(f.audio("job-1")); f.playback("job-1", "playing");
+    Object.defineProperty(document, "hidden", { configurable: true, get: () => true });
+    try { document.dispatchEvent(new Event("visibilitychange")); } finally { delete (document as { hidden?: boolean }).hidden; }
+    f.event(f.audio("job-1", 1));
+    f.event({ type: "state", snapshot: { ...f.current, job: { jobId: "job-1", kind: "message", chatId: "chat-a", messageId: "answer-a",
+      sourceRevision: 3, status: "synthesized", units: 2, completedUnits: 2 } } });
+    f.playback("job-1", "completed");
+    expect(f.client.getSnapshot()).toMatchObject({ phase: "completed", message: "朗读完成" });
+    expect(f.player.enqueue).toHaveBeenCalledTimes(2); expect(f.player.finish).toHaveBeenCalledWith("job-1");
+    expect(f.call).not.toHaveBeenCalledWith({ type: "stop", jobId: "job-1" });
+    await f.client.startMessage("chat-a", "answer-a", 3);
+    f.client.setChatOwner({ chatId: "chat-a", revision: 3, owns: false });
+    expect(f.call).toHaveBeenCalledWith({ type: "stop", jobId: "job-2" });
+    expect(f.client.getSnapshot().phase).toBe("stopped");
     f.disconnect();
   });
   it("keeps preview separate, stops it on unmount, and exposes playback or sequence failure only on its owner", async () => {
     const f = await setup(); f.client.setPreviewActive(true); await f.client.preview();
-    f.client.setChatOwner({ chatId: "chat-b", revision: 4, visible: false });
+    f.client.setChatOwner({ chatId: "chat-b", revision: 4, owns: false });
     expect(f.client.getSnapshot().phase).toBe("preparing");
     f.playback("job-1", "failed"); expect(f.client.getSnapshot()).toMatchObject({ phase: "failed", owner: { kind: "preview" } });
     await f.client.preview(); f.client.setPreviewActive(false);
     expect(f.call).toHaveBeenCalledWith({ type: "stop", jobId: "job-2" });
-    f.client.setChatOwner({ chatId: "chat-a", revision: 3, visible: true });
+    f.client.setChatOwner({ chatId: "chat-a", revision: 3, owns: true });
     await f.client.startMessage("chat-a", "answer-a", 3); f.event(f.audio("job-3", 1));
     expect(f.client.getSnapshot()).toMatchObject({ phase: "failed", owner: { messageId: "answer-a" } });
     expect(f.player.enqueue).not.toHaveBeenCalled();

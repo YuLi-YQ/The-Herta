@@ -103,6 +103,14 @@ describe("chat speech settings persistence", () => {
     expect(await fs.readdir(target)).toEqual(["chat-speech.json"]);
   });
 
+  it("R156 starts a profile without saved settings at the chosen 1.2 rate and keeps a saved rate", async () => {
+    const f = await fixture();
+    expect((await f.store.read()).value.rate).toBe(1.2);
+    await fs.mkdir(dirname(f.file), { recursive: true });
+    await fs.writeFile(f.file, JSON.stringify({ schemaVersion: 1, revision: 2, value: { ...selected, rate: 1 } }));
+    expect((await f.store.read()).value.rate).toBe(1);
+  });
+
   it("R155 reads a file saved before the effect field as the dry voice, adds it on the next save and rejects an unknown effect", async () => {
     const f = await fixture();
     await fs.mkdir(dirname(f.file), { recursive: true });
