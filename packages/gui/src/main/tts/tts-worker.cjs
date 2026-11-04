@@ -74,6 +74,23 @@ function nativePath(file) {
   return selected.split(path.sep).join("/");
 }
 
+/** Host-supplied pronunciation fixes, loaded BEFORE the bundle's lexicons:
+ *  sherpa-onnx 1.13.6 keeps the FIRST row it reads for a word, so a row
+ *  appended after the bundle's own lexicon is silently ignored. */
+let lexiconOverrides = [];
+
+/** An override sits beside the bundle, not inside it, so it is passed as a
+ *  cwd-relative path that may climb (`../x.txt`): still ASCII-only even when
+ *  the install directory is not, which is the reason `nativePath` exists. */
+function overridePath(file) {
+  const rel = path.relative(process.cwd(), file);
+  return (rel && !path.isAbsolute(rel) ? rel : file).split(path.sep).join("/");
+}
+
+function validEffect(name) {
+  return name === "none" || (typeof name === "string" && Object.hasOwn(COMM_CHANNEL_PRESETS, name));
+}
+
 function createTts(modelRoot, modelFile, modelKind) {
   const frontend = path.join(modelRoot, "frontend");
   const vits = modelKind === "vits-zh";
@@ -89,6 +106,7 @@ function createTts(modelRoot, modelFile, modelKind) {
         tokens: nativePath(path.join(frontend, "tokens.txt")),
         dataDir: nativePath(path.join(frontend, "espeak-ng-data")),
         lexicon: [
+          ...lexiconOverrides.map(overridePath),
           nativePath(path.join(frontend, "lexicon-us-en.txt")),
           nativePath(path.join(frontend, "lexicon-zh.txt")),
         ].join(","),
@@ -181,11 +199,12 @@ async function drain() {
         // (its makeup gain and noise envelope are computed over the unit),
         // and the sample count is unchanged, so the reveal's timing is the
         // synthesis timing.
+        const unitEffect = req.effect === undefined ? effect : req.effect;
         const wet =
-          effect === "none"
+          unitEffect === "none"
             ? audio.samples
             : applyCommChannel(audio.samples, audio.sampleRate, {
-                preset: effect,
+                preset: unitEffect,
               });
         const samples = toInt16(wet);
         const durationMs = (wet.length / audio.sampleRate) * 1000;
@@ -222,10 +241,18 @@ process.parentPort.on("message", (evt) => {
         throw new Error("init without a modelFile");
       }
       const wanted = typeof data.effect === "string" ? data.effect : "none";
-      if (wanted !== "none" && COMM_CHANNEL_PRESETS[wanted] === undefined) {
+      if (!validEffect(wanted)) {
         throw new Error(`unknown comm-channel effect "${wanted}"`);
       }
       effect = wanted;
+      const overrides = data.lexiconOverrides === undefined ? [] : data.lexiconOverrides;
+      if (!Array.isArray(overrides) || overrides.length > 4
+        || (modelKind !== "kokoro" && overrides.length > 0)
+        || overrides.some((file) => typeof file !== "string" || !path.isAbsolute(file)
+          || !require("node:fs").statSync(file, { throwIfNoEntry: false })?.isFile())) {
+        throw new Error("invalid lexicon overrides");
+      }
+      lexiconOverrides = overrides.slice();
       sherpa = require(data.sherpaPath);
       process.chdir(data.modelRoot);
       mapper = { punctuation: false, english: false, toSherpaText: (t) => t };
@@ -266,7 +293,8 @@ process.parentPort.on("message", (evt) => {
   }
   if (data.type === "synth") {
     if ((data.speakerId !== undefined && (!Number.isInteger(data.speakerId) || data.speakerId < 0 || data.speakerId > 4095))
-      || (data.speed !== undefined && (!Number.isFinite(data.speed) || data.speed < 0.6 || data.speed > 1.5))) {
+      || (data.speed !== undefined && (!Number.isFinite(data.speed) || data.speed < 0.6 || data.speed > 1.5))
+      || (data.effect !== undefined && !validEffect(data.effect))) {
       reply({ type: "synthError", id: data.id, message: "invalid voice parameters" });
       return;
     }
@@ -291,6 +319,7 @@ process.parentPort.on("message", (evt) => {
       lang: data.lang,
       speakerId: data.speakerId,
       speed: data.speed,
+      effect: data.effect,
       low: data.low === true,
     });
     void drain();

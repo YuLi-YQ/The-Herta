@@ -2,14 +2,15 @@ import { lexer, type Token, type Tokens } from "marked";
 import type { SynthesizedAudio } from "@herta/app-server";
 import { isSpeakableCode, segmentSpeechUnits, toSpeakableText } from "@herta/app-server/speech-text";
 import type { HertaChatSnapshot } from "../shared/herta-chat.js";
-import { CHAT_SPEECH_LIMITS as LIMITS, DEFAULT_CHAT_SPEECH_SETTINGS,
-  type ChatSpeechAvailability, type ChatSpeechEvent, type ChatSpeechJob,
+import { CHAT_SPEECH_EFFECTS, CHAT_SPEECH_LIMITS as LIMITS, DEFAULT_CHAT_SPEECH_SETTINGS,
+  type ChatSpeechAvailability, type ChatSpeechEffect, type ChatSpeechEvent, type ChatSpeechJob,
   type ChatSpeechReply, type ChatSpeechSettings, type ChatSpeechSettingsRecord,
   type ChatSpeechSnapshot, type ChatSpeechVoice } from "../shared/chat-speech.js";
 
 export interface ChatSpeechSynthesisInput {
   readonly utteranceId: string; readonly seq: number; readonly text: string;
   readonly lang: "zh" | "en"; readonly voiceId: string; readonly rate: number;
+  readonly effect: ChatSpeechEffect;
 }
 export interface ChatSpeechControllerOptions {
   readSource(): HertaChatSnapshot;
@@ -39,12 +40,16 @@ function object(value: unknown): Record<string, unknown> | null {
 function exact(value: Record<string, unknown>, keys: readonly string[]): boolean {
   return Object.keys(value).length === keys.length && keys.every(key => Object.hasOwn(value, key));
 }
+const FIELDS = ["enabled", "voiceId", "rate", "volume"] as const;
+/** A pre-R155 value has no `effect` and reads as the dry voice; any other shape is rejected. */
 export function parseChatSpeechSettings(raw: unknown): ChatSpeechSettings | null {
   const value = object(raw);
-  if (!value || !exact(value, ["enabled", "voiceId", "rate", "volume"]) || typeof value.enabled !== "boolean"
+  if (!value || !(exact(value, FIELDS) || exact(value, [...FIELDS, "effect"])) || typeof value.enabled !== "boolean"
     || !cleanString(value.voiceId, 120, true) || typeof value.rate !== "number" || !Number.isFinite(value.rate) || value.rate < 0.6 || value.rate > 1.5
     || typeof value.volume !== "number" || !Number.isFinite(value.volume) || value.volume < 0 || value.volume > 1) return null;
-  return { enabled: value.enabled, voiceId: value.voiceId, rate: value.rate, volume: value.volume };
+  const effect = Object.hasOwn(value, "effect") ? CHAT_SPEECH_EFFECTS.find(item => item.id === value.effect)?.id : "none";
+  if (!effect) return null;
+  return { enabled: value.enabled, voiceId: value.voiceId, rate: value.rate, volume: value.volume, effect };
 }
 /** Only visible prose: code blocks, raw HTML, images and link destinations are omitted. */
 export function chatSpeechText(markdown: string): string {
@@ -129,7 +134,7 @@ export function createChatSpeechController(deps: ChatSpeechControllerOptions) {
       for (let seq = 0; seq < parts.length; seq++) {
         if (!sourceCurrent(job)) { if (active === job) stop("stopped", "聊天内容已更改，朗读已停止。"); return; }
         job.view = { ...job.view, status: "synthesizing" }; notify();
-        const audio = await deps.engine.synthesize({ utteranceId: job.view.jobId, seq, text: parts[seq]!, lang: /\p{Script=Han}/u.test(parts[seq]!) ? "zh" : "en", voiceId: job.settings.voiceId, rate: job.settings.rate }, job.abort.signal);
+        const audio = await deps.engine.synthesize({ utteranceId: job.view.jobId, seq, text: parts[seq]!, lang: /\p{Script=Han}/u.test(parts[seq]!) ? "zh" : "en", voiceId: job.settings.voiceId, rate: job.settings.rate, effect: job.settings.effect }, job.abort.signal);
         if (!sourceCurrent(job)) { if (active === job) stop("stopped", "聊天内容已更改，朗读已停止。"); return; }
         if (!audio || !(audio.samples instanceof Int16Array) || !audio.samples.length || audio.samples.byteLength > LIMITS.pcmUnitBytes
           || !Number.isInteger(audio.sampleRate) || audio.sampleRate < 8000 || audio.sampleRate > 48000

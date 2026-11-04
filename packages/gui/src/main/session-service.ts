@@ -10,7 +10,7 @@ import { createCompactCommands } from "./compact-commands.js";
 import { createHertaChat } from "./herta-chat.js";
 import { createChatSpeechController } from "./chat-speech-controller.js";
 import { createChatSpeechSettingsStore } from "./chat-speech-settings.js";
-import { CHAT_LOCAL_VOICES, CHAT_MODEL_ID, createLocalChatSpeechEngine } from "./tts/chat-local-engine.js";
+import { CHAT_LEXICON_OVERRIDES, CHAT_LOCAL_VOICES, CHAT_MODEL_ID, createLocalChatSpeechEngine } from "./tts/chat-local-engine.js";
 import { createChatFileReader } from "./chat-file-import.js";
 import { prepareAttachedImage } from "./prepare-image.js";
 import { createChatFileSaver } from "./chat-file-export.js";
@@ -708,6 +708,9 @@ export function createSessionService(
     modelRoot: app.isPackaged
       ? join(process.resourcesPath, "tts", CHAT_MODEL_ID)
       : join(app.getAppPath(), "..", "..", "data", "tts", CHAT_MODEL_ID),
+    lexiconOverrides: app.isPackaged
+      ? join(process.resourcesPath, "tts", CHAT_LEXICON_OVERRIDES)
+      : join(app.getAppPath(), "resources", "tts", CHAT_LEXICON_OVERRIDES),
     workerPath: join(__dirname, "tts-worker.cjs"),
     startDir: app.getAppPath(), isPackaged: app.isPackaged, resourcesPath: process.resourcesPath,
   });

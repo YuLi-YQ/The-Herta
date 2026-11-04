@@ -38,7 +38,7 @@ Not listed here, because they travel separately:
 | lazy-val | 1.0.5 | MIT | main process |
 | lodash.escaperegexp | 4.1.2 | MIT | main process |
 | lodash.isequal | 4.5.0 | MIT | main process |
-| marked | 18.0.11 | MIT | renderer |
+| marked | 18.0.11 | MIT | main process, renderer |
 | ms | 2.1.3 | MIT | main process |
 | pdfjs-dist | 6.2.108 | Apache-2.0 | main process |
 | quickjs-emscripten-core | 0.32.0 | MIT | main process |
@@ -828,7 +828,7 @@ terms above.
 
 - Author: Christopher Jeffrey
 - Source: https://github.com/markedjs/marked
-- Bundled into: renderer
+- Bundled into: main process, renderer
 
 ```text
 # License information

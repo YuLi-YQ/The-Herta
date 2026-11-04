@@ -2,19 +2,23 @@ import { lstatSync, realpathSync } from "node:fs";
 import { isAbsolute, join, relative } from "node:path";
 import type { ChatSpeechControllerOptions } from "../chat-speech-controller.js";
 import { createTtsSynthesizer, resolveSherpaEntry } from "./synthesizer.js";
+import { TTS_BUNDLE_ID, TTS_MODEL_FILE, ttsBundleComplete, ttsBundleCompleteAsync } from "./tts-path.js";
 
-/** Candidate generic voices; never the upstream character recording/clone. */
+/**
+ * The upstream `herta-best-e72` bundle (PersonaCLI/Herta Release
+ * voice-herta-best-e72, pinned in tts-release.ts): one speaker, sid 0, 24 kHz.
+ * Chosen by the user after the R154 auditions (2026-11-04); personal builds
+ * carry it, the default build does not.
+ */
 export const CHAT_LOCAL_VOICES = Object.freeze([
-  { id: "zf_001", label: "中文女声 1", language: "zh", speakerId: 3 },
-  { id: "zf_002", label: "中文女声 2", language: "zh", speakerId: 4 },
-  { id: "zf_003", label: "中文女声 3", language: "zh", speakerId: 5 },
-  { id: "zf_004", label: "中文女声 4", language: "zh", speakerId: 6 },
+  Object.freeze({ id: "herta-e72", label: "黑塔", language: "zh", speakerId: 0 }),
 ]);
-export const CHAT_MODEL_ID = "kokoro-int8-multi-lang-v1_1";
-const MODEL = "model.int8.onnx";
-const required = [MODEL, "voices.bin", "frontend/tokens.txt", "frontend/lexicon-us-en.txt", "frontend/lexicon-zh.txt", "frontend/phone-zh.fst", "frontend/date-zh.fst", "frontend/number-zh.fst"];
-/** Only the application's fixed local model root is admitted; no renderer path. */
-function complete(root: string): boolean {
+export const CHAT_MODEL_ID = TTS_BUNDLE_ID;
+/** App-owned pronunciation fixes beside the bundle (the bundle stays byte-identical). */
+export const CHAT_LEXICON_OVERRIDES = "herta-lexicon-overrides.txt";
+const required = [TTS_MODEL_FILE, "voices.bin", "frontend/tokens.txt", "frontend/lexicon-us-en.txt", "frontend/lexicon-zh.txt", "frontend/phone-zh.fst", "frontend/date-zh.fst", "frontend/number-zh.fst"];
+/** Only the application's fixed local model root is admitted; no renderer path, link or junction. */
+function contained(root: string): boolean {
   try {
     if (lstatSync(root).isSymbolicLink() || !lstatSync(root).isDirectory()) return false;
     const physical = realpathSync(root);
@@ -26,9 +30,18 @@ function complete(root: string): boolean {
     return true;
   } catch { return false; }
 }
-export function createLocalChatSpeechEngine(options: { modelRoot: string; workerPath: string; startDir: string; isPackaged: boolean; resourcesPath: string }) {
-  const synthesizer = createTtsSynthesizer({ modelRoots: [options.modelRoot], modelFile: MODEL, effect: "none", workerPath: options.workerPath,
-    sherpaPath: resolveSherpaEntry(options), enabled: () => true, bundleComplete: complete, probeInBackground: true });
+/** A plain, non-empty, non-link file, or nothing: a missing fix leaves the bundle's own reading. */
+function overrideFile(path: string | undefined): string[] {
+  if (!path || !isAbsolute(path)) return [];
+  try { const stat = lstatSync(path); return stat.isFile() && !stat.isSymbolicLink() && stat.size > 0 && stat.size <= 64 * 1024 ? [path] : []; }
+  catch { return []; }
+}
+export function createLocalChatSpeechEngine(options: { modelRoot: string; workerPath: string; startDir: string; isPackaged: boolean; resourcesPath: string; lexiconOverrides?: string }) {
+  const synthesizer = createTtsSynthesizer({ modelRoots: [options.modelRoot], modelFile: TTS_MODEL_FILE, effect: "none", workerPath: options.workerPath,
+    sherpaPath: resolveSherpaEntry(options), enabled: () => true, probeInBackground: true,
+    lexiconOverrides: overrideFile(options.lexiconOverrides),
+    bundleComplete: root => contained(root) && ttsBundleComplete(root),
+    bundleCompleteAsync: async root => contained(root) && await ttsBundleCompleteAsync(root) });
   let current: string | null = null;
   const engine: ChatSpeechControllerOptions["engine"] = {
     availability: () => {
@@ -44,7 +57,8 @@ export function createLocalChatSpeechEngine(options: { modelRoot: string; worker
       current = input.utteranceId;
       const abort = () => { if (current === input.utteranceId) { current = null; synthesizer.stopWorker(); } };
       signal.addEventListener("abort", abort, { once: true });
-      try { return await synthesizer.synthesize({ ...input, speakerId: voice.speakerId, speed: input.rate }); }
+      try { return await synthesizer.synthesize({ utteranceId: input.utteranceId, seq: input.seq, text: input.text, lang: input.lang,
+        speakerId: voice.speakerId, speed: input.rate, effect: input.effect }); }
       finally { signal.removeEventListener("abort", abort); }
     },
     cancel(jobId) { if (current === jobId) { current = null; synthesizer.cancel(jobId); synthesizer.stopWorker(); } },

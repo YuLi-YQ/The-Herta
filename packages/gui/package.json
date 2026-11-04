@@ -19,7 +19,8 @@
     "notices": "node scripts/third-party-notices.mjs",
     "checknotices": "node scripts/third-party-notices.mjs --check",
     "dist": "electron-vite build && node scripts/third-party-notices.mjs --check && node scripts/check-personal-payload.mjs && electron-builder --config electron-builder.personal.yml --win --x64 --publish never",
-    "dist:personal": "electron-vite build && node scripts/third-party-notices.mjs --check && node scripts/check-personal-payload.mjs && electron-builder --config electron-builder.personal.yml --win --x64 --publish never"
+    "dist:personal": "electron-vite build && node scripts/third-party-notices.mjs --check && node scripts/check-personal-payload.mjs && electron-builder --config electron-builder.personal.yml --win --x64 --publish never",
+    "dist:voice": "node scripts/dist-voice.mjs"
   },
   "dependencies": {
     "sherpa-onnx-node": "1.13.6"

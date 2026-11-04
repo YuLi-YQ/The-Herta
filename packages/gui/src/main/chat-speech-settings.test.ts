@@ -8,7 +8,7 @@ import { createChatSpeechSettingsStore } from "./chat-speech-settings.js";
 
 const roots: string[] = [];
 const ownedLinks: string[] = [];
-const selected: ChatSpeechSettings = { enabled: true, voiceId: "fixture-mandarin", rate: 1.1, volume: 0.35 };
+const selected: ChatSpeechSettings = { enabled: true, voiceId: "fixture-mandarin", rate: 1.1, volume: 0.35, effect: "none" };
 
 async function fixture() {
   const root = await fs.mkdtemp(join(tmpdir(), "herta-chat-speech-settings-"));
@@ -101,5 +101,21 @@ describe("chat speech settings persistence", () => {
     await expect(throughDirectory.write(0, selected)).rejects.toThrow("unsafe-settings-root");
     expect(await fs.readFile(targetFile, "utf8")).toBe(original);
     expect(await fs.readdir(target)).toEqual(["chat-speech.json"]);
+  });
+
+  it("R155 reads a file saved before the effect field as the dry voice, adds it on the next save and rejects an unknown effect", async () => {
+    const f = await fixture();
+    await fs.mkdir(dirname(f.file), { recursive: true });
+    const legacy = { enabled: true, voiceId: "herta-e72", rate: 1, volume: 0.5 };
+    await fs.writeFile(f.file, JSON.stringify({ schemaVersion: 1, revision: 3, value: legacy }));
+    const read = await f.store.read();
+    expect(read).toEqual({ revision: 3, value: { ...legacy, effect: "none" } });
+    const saved = await f.store.write(3, { ...legacy, effect: "terminal_textured" });
+    expect(saved).toEqual({ revision: 4, value: { ...legacy, effect: "terminal_textured" } });
+    expect(JSON.parse(await fs.readFile(f.file, "utf8")).value).toEqual({ ...legacy, effect: "terminal_textured" });
+    const unknown = JSON.stringify({ schemaVersion: 1, revision: 5, value: { ...legacy, effect: "reverb" } });
+    await fs.writeFile(f.file, unknown);
+    expect((await createChatSpeechSettingsStore(f.file).read()).error).toBeTruthy();
+    expect(await fs.readFile(f.file, "utf8")).toBe(unknown);
   });
 });

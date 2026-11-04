@@ -12,7 +12,7 @@ function fixture() {
   const source: HertaChatSnapshot = { revision: 4, activeId: "chat-a", chats: [], contextStart: 0, contextNote: "", contextCharacters: 0, busy: false, error: null,
     messages: [{ id: "reply-a", role: "assistant", text: "Hello，世界。", at: "2026-11-03", status: "complete", reasoning: "PRIVATE_REASONING", attachments: [{ name: "private.txt", text: "PRIVATE_ATTACHMENT" }] }] };
   const events: ChatSpeechEvent[] = [], requests: ChatSpeechSynthesisInput[] = [];
-  let record: ChatSpeechSettingsRecord = { revision: 2, value: { enabled: true, voiceId: "voice-a", rate: 0.8, volume: 0.4 } };
+  let record: ChatSpeechSettingsRecord = { revision: 2, value: { enabled: true, voiceId: "voice-a", rate: 0.8, volume: 0.4, effect: "none" } };
   const readSettings = vi.fn((): ChatSpeechSettingsRecord | Promise<ChatSpeechSettingsRecord> => record);
   const cancel = vi.fn(), synthesize = vi.fn(async (request: ChatSpeechSynthesisInput, _signal: AbortSignal) => { requests.push(request); return audio() as SynthesizedAudio | null; });
   const writeSettings = vi.fn(async (expected: number, value: ChatSpeechSettingsRecord["value"]) => {
@@ -38,7 +38,7 @@ it("R151 uses only authoritative completed assistant prose, preserves mixed lang
 it("R151 refuses disabled, stale, user, streaming and renderer-text requests without asking the engine", async () => {
   const f = fixture(); f.setRecord({ revision: 3, value: { ...DEFAULT_CHAT_SPEECH_SETTINGS } });
   expect(await f.speak()).toMatchObject({ ok: false, code: "disabled" });
-  f.setRecord({ revision: 4, value: { enabled: true, voiceId: "voice-a", rate: 1, volume: 1 } });
+  f.setRecord({ revision: 4, value: { enabled: true, voiceId: "voice-a", rate: 1, volume: 1, effect: "none" } });
   expect(await f.controller.request({ type: "speak", chatId: "other", messageId: "reply-a", revision: 4, jobId: "bad-owner" })).toMatchObject({ ok: false, code: "stale" });
   f.source.messages[0]!.role = "user"; expect((await f.speak()).ok).toBe(false);
   f.source.messages[0]!.role = "assistant"; f.source.messages[0]!.status = "streaming"; expect((await f.speak()).ok).toBe(false);
@@ -74,7 +74,7 @@ it("R151 settings use revision checks, preserve save failure and preview text co
   expect(f.cancel).toHaveBeenCalledWith("preview");
 });
 it("R151 a delayed settings read cannot revive a stopped request or replace a newer requested job", async () => {
-  const f = fixture(), record: ChatSpeechSettingsRecord = { revision: 2, value: { enabled: true, voiceId: "voice-a", rate: 0.8, volume: 0.4 } };
+  const f = fixture(), record: ChatSpeechSettingsRecord = { revision: 2, value: { enabled: true, voiceId: "voice-a", rate: 0.8, volume: 0.4, effect: "none" } };
   let release!: (value: ChatSpeechSettingsRecord) => void;
   f.readSettings.mockImplementationOnce(() => new Promise(resolve => { release = resolve; }));
   const old = f.speak("delayed-old");
@@ -136,4 +136,23 @@ it("R154 reports the 32-unit limit separately before entering the engine and acc
   expect((await f.speak()).ok).toBe(true); await tick();
   expect(f.requests).toHaveLength(32);
   expect((await f.controller.request({ type: "state" })).snapshot.job).toMatchObject({ status: "synthesized", units: 32, completedUnits: 32 });
+});
+it("R155 reads a pre-R155 record as the dry voice, sends the saved effect with every unit and refuses unknown effects", async () => {
+  const f = fixture();
+  f.setRecord({ revision: 2, value: { enabled: true, voiceId: "voice-a", rate: 0.8, volume: 0.4 } as unknown as ChatSpeechSettingsRecord["value"] });
+  expect((await f.controller.request({ type: "state" })).snapshot.settings).toEqual({ enabled: true, voiceId: "voice-a", rate: 0.8, volume: 0.4, effect: "none" });
+  f.source.messages[0]!.text = "第一句。第二句很长一些，用来确认每个片段都带着同一个设置。";
+  expect((await f.speak("legacy")).ok).toBe(true); await tick(); await tick();
+  expect(f.requests.length).toBeGreaterThan(0);
+  expect(f.requests.every(request => request.effect === "none")).toBe(true);
+  const base = { enabled: true, voiceId: "voice-a", rate: 1, volume: 1 };
+  for (const value of [{ ...base, effect: "reverb" }, { ...base, effect: null }, { ...base, effect: "none", extra: 1 }])
+    expect(await f.controller.request({ type: "settings", expectedRevision: 2, value })).toMatchObject({ ok: false, code: "invalid" });
+  expect(f.writeSettings).not.toHaveBeenCalled();
+  expect(await f.controller.request({ type: "settings", expectedRevision: 2, value: { ...base, effect: "terminal_textured" } })).toMatchObject({ ok: true, snapshot: { settings: { effect: "terminal_textured" } } });
+  expect(f.writeSettings).toHaveBeenLastCalledWith(2, { ...base, effect: "terminal_textured" });
+  const before = f.requests.length;
+  expect((await f.speak("textured")).ok).toBe(true); await tick(); await tick();
+  expect(f.requests.slice(before).length).toBeGreaterThan(0);
+  expect(f.requests.slice(before).every(request => request.effect === "terminal_textured")).toBe(true);
 });

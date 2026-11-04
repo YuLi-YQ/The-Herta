@@ -145,7 +145,10 @@ export default defineConfig({
     plugins: [
       bundleManifest("main"),
       pluginInterpreter(),
-      ...(PRODUCT_PROFILE.voice ? [ttsWorker()] : []),
+      // HERTA_CHAT_VOICE=1 is the personal voice build (scripts/dist-voice.mjs):
+      // the standalone chat's manual reading needs the same worker files, while
+      // the upstream realtime voice stays off (PRODUCT_PROFILE.voice).
+      ...(PRODUCT_PROFILE.voice || process.env.HERTA_CHAT_VOICE === "1" ? [ttsWorker()] : []),
     ],
     build: { outDir: "out/main", rollupOptions: {
       preserveEntrySignatures: "strict",

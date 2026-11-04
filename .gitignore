@@ -17,6 +17,7 @@ coverage/
 *.log
 /packages/gui/release*/
 /packages/gui/tts-runtime/
+/packages/gui/chat-voice/
 .tmp-*
 .DS_Store
 Thumbs.db

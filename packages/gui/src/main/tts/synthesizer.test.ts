@@ -80,7 +80,7 @@ function makeBundle(root: string): string {
   return root;
 }
 
-function setup(over: { enabled?: () => boolean; modelKind?: "kokoro" | "vits-zh" } = {}) {
+function setup(over: { enabled?: () => boolean; modelKind?: "kokoro" | "vits-zh"; lexiconOverrides?: readonly string[] } = {}) {
   const modelRoot = makeBundle(tmp());
   const synth = createTtsSynthesizer({
     modelRoots: [modelRoot],
@@ -88,6 +88,7 @@ function setup(over: { enabled?: () => boolean; modelKind?: "kokoro" | "vits-zh"
     sherpaPath: "/fake/sherpa-onnx.js",
     enabled: over.enabled ?? (() => true),
     ...(over.modelKind === undefined ? {} : { modelKind: over.modelKind }),
+    ...(over.lexiconOverrides === undefined ? {} : { lexiconOverrides: over.lexiconOverrides }),
     log: () => undefined,
   });
   return { synth, modelRoot };
@@ -635,8 +636,11 @@ describe("R151 worker ownership", () => {
 });
 
 /** Execute the real worker protocol with a fake native addon; no model/network. */
-function workerHarness(metadata = { sampleRate: 22050, numSpeakers: 174 }) {
+function workerHarness(metadata = { sampleRate: 22050, numSpeakers: 174 }, fixture: { files?: readonly string[]; presets?: Record<string, unknown> } = {}) {
   const replies: Record<string, unknown>[] = [], configs: Record<string, unknown>[] = [];
+  const applyCommChannel = vi.fn((samples: Float32Array, _sampleRate?: number, _options?: unknown) => samples);
+  const files = new Set(fixture.files ?? []);
+  const statSync = vi.fn((file: string) => (files.has(file) ? { isFile: () => true } : undefined));
   const generate = vi.fn((_request: unknown) => ({ samples: new Float32Array([0.1, -0.2]), sampleRate: metadata.sampleRate }));
   const mapText = vi.fn((text: string) => `mapped:${text}`);
   const makeMapper = vi.fn(() => ({ punctuation: true, english: true, toSherpaText: mapText }));
@@ -652,8 +656,8 @@ function workerHarness(metadata = { sampleRate: 22050, numSpeakers: 174 }) {
     require: (name: string) => {
       if (name === "node:path") return nodePath;
       if (name === "node:os") return { availableParallelism: () => 2 };
-      if (name === "node:fs") return { readFileSync: readText };
-      if (name.endsWith("comm-channel-effect.cjs")) return { COMM_CHANNEL_PRESETS: {}, applyCommChannel: vi.fn() };
+      if (name === "node:fs") return { readFileSync: readText, statSync };
+      if (name.endsWith("comm-channel-effect.cjs")) return { COMM_CHANNEL_PRESETS: fixture.presets ?? {}, applyCommChannel };
       if (name.endsWith("sherpa-punctuation.cjs")) return { createSherpaTextMapper: makeMapper };
       if (name === "fake-sherpa") return {
         OfflineTts: class { sampleRate = metadata.sampleRate; numSpeakers = metadata.numSpeakers; generate = generate;
@@ -663,7 +667,7 @@ function workerHarness(metadata = { sampleRate: 22050, numSpeakers: 174 }) {
       throw Error("Unexpected worker dependency");
     },
   });
-  return { replies, configs, generate, makeMapper, mapText, readText,
+  return { replies, configs, generate, makeMapper, mapText, readText, applyCommChannel, statSync, root: () => cwd,
     send: (data: Record<string, unknown>) => dispatch({ data }),
     init: (extra: Record<string, unknown> = {}) => dispatch({ data: { type: "init", modelRoot: cwd, modelFile: "model.onnx", sherpaPath: "fake-sherpa", effect: "none", ...extra } }),
   };
@@ -742,5 +746,70 @@ describe("VITS fixed worker layout", () => {
         await expect(pending).resolves.toBeNull(); expect(child.killed()).toBe(true); }
       finally { synth.dispose(); }
     }
+  });
+});
+
+describe("R155 chat voice: lexicon overrides and per-unit effect", () => {
+  it("worker loads host overrides before the bundle lexicons and refuses unsafe lists before native init", () => {
+    const override = join(tmpdir(), "herta-lexicon-overrides.txt");
+    const worker = workerHarness({ sampleRate: 24000, numSpeakers: 1 }, { files: [override] });
+    worker.init({ lexiconOverrides: [override] });
+    expect(worker.replies[0]).toMatchObject({ type: "ready" });
+    expect((worker.configs[0]!.model as { kokoro: { lexicon: string } }).kokoro.lexicon)
+      .toBe("../herta-lexicon-overrides.txt,frontend/lexicon-us-en.txt,frontend/lexicon-zh.txt");
+    const plain = workerHarness({ sampleRate: 24000, numSpeakers: 1 }); plain.init();
+    expect((plain.configs[0]!.model as { kokoro: { lexicon: string } }).kokoro.lexicon).toBe("frontend/lexicon-us-en.txt,frontend/lexicon-zh.txt");
+    const missing = join(tmpdir(), "absent-overrides.txt");
+    const refusals: readonly (readonly [unknown, "kokoro" | "vits-zh"])[] = [
+      [["relative.txt"], "kokoro"], [[missing], "kokoro"], [Array(5).fill(override), "kokoro"],
+      [override, "kokoro"], [[7], "kokoro"], [[override], "vits-zh"],
+    ];
+    for (const [lexiconOverrides, modelKind] of refusals) {
+      const refused = workerHarness({ sampleRate: 24000, numSpeakers: 1 }, { files: [override] });
+      refused.init({ lexiconOverrides, modelKind });
+      expect(refused.replies[0]).toMatchObject({ type: "initError" });
+      expect(refused.configs).toHaveLength(0);
+    }
+  });
+  it("worker applies a requested preset to that unit only and refuses an unknown one before generation", async () => {
+    const worker = workerHarness({ sampleRate: 24000, numSpeakers: 1 }, { presets: { terminal_textured: {} } });
+    worker.init({ effect: "none" });
+    const tick = () => new Promise<void>(resolve => setImmediate(resolve));
+    worker.send({ type: "synth", id: 1, utteranceId: "u", seq: 0, text: "一。", lang: "zh", effect: "terminal_textured" }); await tick();
+    expect(worker.applyCommChannel).toHaveBeenCalledOnce();
+    expect(worker.applyCommChannel.mock.calls[0]![2]).toEqual({ preset: "terminal_textured" });
+    worker.send({ type: "synth", id: 2, utteranceId: "u", seq: 1, text: "二。", lang: "zh" }); await tick();
+    worker.send({ type: "synth", id: 3, utteranceId: "u", seq: 2, text: "三。", lang: "zh", effect: "none" }); await tick();
+    expect(worker.applyCommChannel).toHaveBeenCalledOnce();
+    expect(worker.replies.filter(reply => reply.type === "audio").map(reply => reply.id)).toEqual([1, 2, 3]);
+    for (const effect of ["reverb", "__proto__", "toString", 7]) {
+      worker.send({ type: "synth", id: 9, utteranceId: "u", seq: 3, text: "四。", lang: "zh", effect }); await tick();
+      expect(worker.replies.at(-1)).toMatchObject({ type: "synthError", id: 9, message: "invalid voice parameters" });
+    }
+    expect(worker.generate).toHaveBeenCalledTimes(3);
+  });
+  it("coordinator forwards overrides at init and the unit effect at dispatch; a malformed effect never reaches the worker", async () => {
+    const override = join(tmpdir(), "herta-lexicon-overrides.txt");
+    const { synth } = setup({ lexiconOverrides: [override] });
+    try {
+      const first = synth.synthesize({ ...REQ, effect: "terminal_textured" }); const child = ready(); await Promise.resolve();
+      expect(child.sent[0]).toMatchObject({ type: "init", lexiconOverrides: [override] });
+      const request = child.sent.at(-1) as { type: string; id: number; effect?: string };
+      expect(request).toMatchObject({ type: "synth", effect: "terminal_textured" });
+      child.emit({ type: "audio", id: request.id, samples: new Int16Array(24), sampleRate: 24000, durationMs: 1 });
+      expect(await first).not.toBeNull();
+      const plain = synth.synthesize({ ...REQ, utteranceId: "u2" }); await Promise.resolve(); await Promise.resolve();
+      const second = child.sent.at(-1) as { id: number; effect?: string };
+      expect(second).not.toHaveProperty("effect");
+      child.emit({ type: "audio", id: second.id, samples: new Int16Array(24), sampleRate: 24000, durationMs: 1 });
+      expect(await plain).not.toBeNull();
+      const sent = child.sent.length;
+      for (const effect of ["Bad Effect!", "", "x".repeat(41)])
+        await expect(synth.synthesize({ ...REQ, utteranceId: `bad-${effect.length}`, effect })).resolves.toBeNull();
+      expect(child.sent).toHaveLength(sent);
+    } finally { synth.dispose(); }
+    const bare = setup().synth;
+    try { void bare.synthesize(REQ); expect(children.at(-1)!.sent[0]).not.toHaveProperty("lexiconOverrides"); }
+    finally { bare.dispose(); }
   });
 });

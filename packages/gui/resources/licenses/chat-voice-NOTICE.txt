@@ -1,0 +1,33 @@
+The Herta - personal voice build: chat reading components
+==========================================================
+
+This notice ships only with the personal voice build (electron-builder.voice.yml).
+The default build carries none of the files below.
+
+1. Voice model bundle  (resources/tts/herta-best-e72/)
+
+   Unmodified copy of the upstream bundle published by PersonaCLI/Herta as the
+   GitHub Release "voice-herta-best-e72", archive herta-best-e72.tar.gz,
+   76,255,506 bytes, SHA-256
+   ce993a6fab911e9a86328facc952120c21de54303652f648e96e9d14ee4f172e.
+   The upstream describes it as a Kokoro voice fine-tuned on game voice lines;
+   its training repository could not be located publicly. The character's
+   voice belongs to its rights holders. This build carries the bundle for
+   personal, non-commercial use only; no licence for the voice is granted or
+   claimed here.
+
+   The bundle's frontend/ directory (tokens, lexicons, normalisation FSTs and
+   espeak-ng-data) comes from the sherpa-onnx kokoro-multi-lang-v1_1
+   distribution. Its Apache-2.0 licence is kept as frontend/LICENSE, and
+   frontend/SOURCE.md records the upstream's local changes. espeak-ng-data
+   originates from the eSpeak NG project (GPL-3.0-or-later).
+
+2. Pronunciation override  (resources/tts/herta-lexicon-overrides.txt)
+
+   One lexicon row written for this application ("上调" read shang4 tiao2),
+   loaded before the bundle's own lexicons. The bundle itself is not edited.
+
+3. Speech runtime  (resources/tts-runtime/)
+
+   sherpa-onnx-node and sherpa-onnx-win-x64 1.13.6 from k2-fsa/sherpa-onnx
+   (Apache-2.0), which include ONNX Runtime (Microsoft, MIT licence).

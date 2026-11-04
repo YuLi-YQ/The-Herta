@@ -35,7 +35,17 @@ import { fileURLToPath } from "node:url";
 const HERE = dirname(fileURLToPath(import.meta.url));
 const REPO_ROOT = resolve(HERE, "../../..");
 const MANIFEST = resolve(HERE, "../out/bundle-manifest.json");
-const OUTPUT = resolve(REPO_ROOT, "THIRD-PARTY-NOTICES.md");
+// `--output <file>`: the personal voice build (scripts/dist-voice.mjs) writes
+// its own notices beside its staged payload; the committed file stays the
+// default build's, which carries no speech runtime.
+const outputFlag = process.argv.indexOf("--output");
+if (outputFlag !== -1 && !process.argv[outputFlag + 1]) {
+  console.error("third-party-notices: --output needs a file");
+  process.exit(1);
+}
+const OUTPUT = outputFlag === -1
+  ? resolve(REPO_ROOT, "THIRD-PARTY-NOTICES.md")
+  : resolve(process.argv[outputFlag + 1]);
 const CHECK = process.argv.includes("--check");
 
 if (!existsSync(MANIFEST)) {

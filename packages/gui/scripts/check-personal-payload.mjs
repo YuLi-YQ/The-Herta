@@ -1,6 +1,8 @@
 /**
  * Personal build gate. Run after electron-vite + the notices check.
  * Optional --unpacked <win-unpacked> inspects the actual archive/resources.
+ * --voice checks the personal VOICE build (electron-builder.voice.yml, R155)
+ * instead: exactly the chat-reading files are admitted, each hash-checked.
  * This is payload validation; it does not claim a desktop or installer passed.
  */
 import { createHash } from "node:crypto";
@@ -8,10 +10,17 @@ import { existsSync, readdirSync, readFileSync, statSync } from "node:fs";
 import { createRequire } from "node:module";
 import { dirname, join, relative, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
+import { verifyBundleDir } from "./stage-chat-voice.mjs";
 
 const GUI = resolve(dirname(fileURLToPath(import.meta.url)), "..");
 const ROOT = resolve(GUI, "../..");
 const failures = [];
+const VOICE = process.argv.includes("--voice");
+const VOICE_BUNDLE = "herta-best-e72";
+const VOICE_WORKER_FILES = ["tts-worker.cjs", "comm-channel-effect.cjs", "sherpa-punctuation.cjs"];
+/** The only otherwise-forbidden paths the voice build may carry. */
+const voicePayload =
+  /^(?:out\/main\/(?:tts-worker|comm-channel-effect|sherpa-punctuation)\.cjs|resources\/tts-runtime\/.+|resources\/tts\/herta-best-e72\/.+|resources\/tts\/herta-lexicon-overrides\.txt)$/;
 const sha256 = (bytes) => createHash("sha256").update(bytes).digest("hex");
 const posix = (name) => name.replaceAll("\\", "/");
 const mapleHashes = new Set([
@@ -99,7 +108,7 @@ function walk(dir, visit) {
 
 function checkEntry(name, bytes) {
   const normalized = posix(name);
-  if (forbiddenName.test(normalized))
+  if (forbiddenName.test(normalized) && !(VOICE && voicePayload.test(normalized)))
     failures.push(`optional/unapproved payload: ${normalized}`);
   if (
     /(?:^|\/)(?:\.env(?:\..*)?|(?:keys|settings|app-settings|provider-settings|global-settings|provider-migration)\.json|sessions?\.jsonl)$/.test(
@@ -150,7 +159,7 @@ for (const name of [
 ])
   requireFile(join(GUI, name));
 
-const configPath = join(GUI, "electron-builder.personal.yml");
+const configPath = join(GUI, VOICE ? "electron-builder.voice.yml" : "electron-builder.personal.yml");
 if (requireFile(configPath)) {
   const config = readFileSync(configPath, "utf8");
   if (
@@ -169,8 +178,71 @@ if (requireFile(configPath)) {
       "personal configuration must not carry an upstream publication/update feed",
     );
   }
-  if (/^\s*- from:.*(?:data\/voice|tts-runtime)/m.test(config))
+  if (VOICE) {
+    if (/^\s*- from:.*(?:data\/voice|voice-clone)/m.test(config))
+      failures.push("voice clips in the voice build");
+    for (const line of [
+      "- from: tts-runtime\n    to: tts-runtime",
+      `- from: chat-voice/${VOICE_BUNDLE}\n    to: tts/${VOICE_BUNDLE}`,
+      "- from: resources/tts/herta-lexicon-overrides.txt\n    to: tts/herta-lexicon-overrides.txt",
+      "- from: resources/licenses/chat-voice-NOTICE.txt\n    to: licenses/chat-voice-NOTICE.txt",
+      "- from: chat-voice/THIRD-PARTY-NOTICES.md\n    to: THIRD-PARTY-NOTICES.md",
+    ])
+      if (!config.replaceAll("\r\n", "\n").includes(line))
+        failures.push(`voice build lacks ${line.split("\n")[0]}`);
+  } else if (/^\s*- from:.*(?:data\/voice|tts-runtime|chat-voice)/m.test(config))
     failures.push("voice/TTS extraResources enabled");
+}
+
+/** Every file under `dir`, relative and slash-separated. */
+function listFiles(dir) {
+  const files = [];
+  walk(dir, (path) => files.push(posix(relative(dir, path))));
+  return files.sort();
+}
+async function checkVoiceBundle(dir, scope) {
+  if (!existsSync(join(dir, "manifest.json"))) {
+    failures.push(`voice bundle missing: ${scope}`);
+    return;
+  }
+  const result = await verifyBundleDir(dir, VOICE_BUNDLE);
+  if (Array.isArray(result))
+    for (const problem of result.slice(0, 10))
+      failures.push(`voice bundle ${scope}: ${problem}`);
+}
+const runtimeStage = join(GUI, "tts-runtime");
+if (VOICE) {
+  const pin = JSON.parse(readFileSync(join(GUI, "package.json"), "utf8"))
+    .dependencies?.["sherpa-onnx-node"];
+  for (const name of VOICE_WORKER_FILES) {
+    const built = join(GUI, "out/main", name);
+    if (
+      requireFile(built) &&
+      sha256(readFileSync(built)) !==
+        sha256(readFileSync(join(GUI, "src/main/tts", name)))
+    )
+      failures.push(`built worker differs from source: ${name}`);
+  }
+  for (const name of ["sherpa-onnx-node", "sherpa-onnx-win-x64"]) {
+    const manifest = join(runtimeStage, name, "package.json");
+    if (requireFile(manifest) && JSON.parse(readFileSync(manifest, "utf8")).version !== pin)
+      failures.push(`staged ${name} is not the pinned ${pin}`);
+  }
+  requireFile(join(runtimeStage, "sherpa-onnx-node", "sherpa-onnx.js"));
+  requireFile(join(runtimeStage, "sherpa-onnx-win-x64", "sherpa-onnx.node"));
+  await checkVoiceBundle(join(GUI, "chat-voice", VOICE_BUNDLE), "staged");
+  requireFile(join(GUI, "resources/tts/herta-lexicon-overrides.txt"));
+  requireFile(join(GUI, "resources/licenses/chat-voice-NOTICE.txt"));
+  // This build ships its own generated notices (scripts/dist-voice.mjs).
+  const notices = join(GUI, "chat-voice/THIRD-PARTY-NOTICES.md");
+  if (requireFile(notices))
+    for (const entry of [
+      "sherpa-onnx (neural-voice runtime)",
+      "onnxruntime (bundled by sherpa-onnx)",
+      "espeak-ng (linked into the neural-voice runtime)",
+    ])
+      if (!readFileSync(notices, "utf8").includes(entry))
+        failures.push(`voice notices lack ${entry}`);
 }
 
 walk(join(GUI, "out"), (path) =>
@@ -219,6 +291,41 @@ if (unpackedFlag !== -1) {
     }
     if (existsSync(join(resources, "app-update.yml")))
       failures.push("packaged app contains an automatic-update feed");
+    if (VOICE) {
+      requireFile(join(resources, "licenses/chat-voice-NOTICE.txt"));
+      const packedNotices = join(resources, "THIRD-PARTY-NOTICES.md");
+      if (
+        requireFile(packedNotices) &&
+        sha256(readFileSync(packedNotices)) !==
+          sha256(readFileSync(join(GUI, "chat-voice/THIRD-PARTY-NOTICES.md")))
+      )
+        failures.push("packaged notices are not this build's generated notices");
+      await checkVoiceBundle(join(resources, "tts", VOICE_BUNDLE), "packaged");
+      const override = join(resources, "tts/herta-lexicon-overrides.txt");
+      if (
+        requireFile(override) &&
+        sha256(readFileSync(override)) !==
+          sha256(readFileSync(join(GUI, "resources/tts/herta-lexicon-overrides.txt")))
+      )
+        failures.push("packaged lexicon override differs from source");
+      const extra = listFiles(join(resources, "tts")).filter(
+        (name) => name !== "herta-lexicon-overrides.txt" && !name.startsWith(`${VOICE_BUNDLE}/`),
+      );
+      if (extra.length > 0)
+        failures.push(`unexpected files under resources/tts: ${extra.slice(0, 5).join(", ")}`);
+      const staged = listFiles(runtimeStage);
+      const packed = listFiles(join(resources, "tts-runtime"));
+      if (staged.length === 0 || staged.join("\n") !== packed.join("\n"))
+        failures.push("packaged speech runtime file list differs from the staged runtime");
+      else
+        for (const name of staged)
+          if (
+            sha256(readFileSync(join(runtimeStage, name))) !==
+            sha256(readFileSync(join(resources, "tts-runtime", name)))
+          )
+            failures.push(`packaged speech runtime differs: ${name}`);
+    } else if (existsSync(join(resources, "tts")) || existsSync(join(resources, "tts-runtime")))
+      failures.push("speech resources in the default personal build");
     walk(resources, (path) => {
       if (!path.endsWith("app.asar"))
         checkEntry(relative(unpacked, path), () => readFileSync(path));
@@ -248,6 +355,16 @@ if (unpackedFlag !== -1) {
             packedFonts.add(sha256(asar.extractFile(archive, nativeFile)));
         }
         requireMapleFonts(packedFonts, "app.asar");
+        if (VOICE)
+          for (const name of VOICE_WORKER_FILES) {
+            if (!entries.some((entry) => posix(entry).replace(/^\//, "") === `out/main/${name}`))
+              failures.push(`voice worker missing from app.asar: ${name}`);
+            else if (
+              sha256(asar.extractFile(archive, join("out", "main", name))) !==
+              sha256(readFileSync(join(GUI, "src/main/tts", name)))
+            )
+              failures.push(`packaged voice worker differs from source: ${name}`);
+          }
         console.log(
           `[personal-payload] inspected ${entries.length} archive entries at ${unpacked}`,
         );
@@ -267,5 +384,7 @@ if (failures.length > 0) {
   process.exit(1);
 }
 console.log(
-  "[personal-payload] PASS: personal identity, notices, geometry provenance, and absence of voice/TTS/3D/upstream artwork payload",
+  VOICE
+    ? "[personal-payload] PASS (voice build): personal identity, notices, geometry provenance, hash-checked chat-reading runtime/model/override only, and absence of voice clips/3D/upstream artwork payload"
+    : "[personal-payload] PASS: personal identity, notices, geometry provenance, and absence of voice/TTS/3D/upstream artwork payload",
 );

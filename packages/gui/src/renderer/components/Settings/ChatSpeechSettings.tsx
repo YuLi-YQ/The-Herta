@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
-import { DEFAULT_CHAT_SPEECH_SETTINGS, type ChatSpeechSettings as Preferences } from "../../../shared/chat-speech.js";
+import { CHAT_SPEECH_EFFECTS, DEFAULT_CHAT_SPEECH_SETTINGS, type ChatSpeechSettings as Preferences } from "../../../shared/chat-speech.js";
 import { useChatSpeech } from "../../voice/useChatSpeech.js";
 import type { ProviderEditorControl } from "./ProviderSettings.js";
 import { SettingRow } from "./SettingRow.js";
@@ -67,6 +67,11 @@ export function ChatSpeechSettings({ active = true, onControl }: {
           onChange={event => edit({ voiceId: event.target.value })}>
           <option value="" disabled>{voices.length ? "选择音色" : "暂无可用音色"}</option>
           {voices.map(voice => <option key={voice.id} value={voice.id}>{voice.label}{voice.language ? ` · ${voice.language}` : ""}</option>)}
+        </select>
+        <label htmlFor="chat-speech-effect">音效</label>
+        <select id="chat-speech-effect" value={draft.effect} disabled={disabled}
+          onChange={event => edit({ effect: CHAT_SPEECH_EFFECTS.find(effect => effect.id === event.target.value)?.id ?? "none" })}>
+          {CHAT_SPEECH_EFFECTS.map(effect => <option key={effect.id} value={effect.id}>{effect.label}</option>)}
         </select>
         <label htmlFor="chat-speech-rate">语速 <output htmlFor="chat-speech-rate">{draft.rate.toFixed(2)} 倍</output></label>
         <input id="chat-speech-rate" type="range" min="0.6" max="1.5" step="0.05" value={draft.rate} disabled={disabled}

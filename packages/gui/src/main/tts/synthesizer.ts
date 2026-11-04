@@ -110,6 +110,9 @@ export interface TtsSynthesizerOpts {
   /** Comm-channel preset the worker applies to every unit (`"none"` for
    *  the dry voice). Default `TTS_EFFECT` — the station-terminal sound. */
   readonly effect?: string;
+  /** Host-owned absolute lexicon files read BEFORE the bundle's own (Kokoro
+   *  only; sherpa keeps the first row per word). Never renderer input. */
+  readonly lexiconOverrides?: readonly string[];
   /** Absolute path to `tts-worker.cjs` in the built output. */
   readonly workerPath: string;
   /** Absolute path to the `sherpa-onnx-node` entry module, or null when the
@@ -410,6 +413,7 @@ export function createTtsSynthesizer(opts: TtsSynthesizerOpts): TtsSynthesizer {
         modelFile: opts.modelFile ?? TTS_MODEL_FILE,
         modelKind,
         effect: opts.effect ?? TTS_EFFECT,
+        ...(opts.lexiconOverrides?.length ? { lexiconOverrides: [...opts.lexiconOverrides] } : {}),
         sherpaPath: opts.sherpaPath,
       });
     });
@@ -441,7 +445,8 @@ export function createTtsSynthesizer(opts: TtsSynthesizerOpts): TtsSynthesizer {
       // The rest of an utterance that fell behind types unvoiced at once.
       if (abandoned.has(req.utteranceId)) return null;
       if ((req.speakerId !== undefined && (!Number.isInteger(req.speakerId) || req.speakerId < 0 || req.speakerId > 4095))
-        || (req.speed !== undefined && (!Number.isFinite(req.speed) || req.speed < 0.6 || req.speed > 1.5))) return null;
+        || (req.speed !== undefined && (!Number.isFinite(req.speed) || req.speed < 0.6 || req.speed > 1.5))
+        || (req.effect !== undefined && (typeof req.effect !== "string" || !/^[a-z_]{1,40}$/.test(req.effect)))) return null;
       // A request for an utterance re-arms it (a retry / respeak reuses the
       // id space only within one stream, but the cancel latch must not
       // outlive the cancel that set it).
@@ -479,6 +484,7 @@ export function createTtsSynthesizer(opts: TtsSynthesizerOpts): TtsSynthesizer {
             lang: req.lang,
             ...(req.speakerId === undefined ? {} : { speakerId: req.speakerId }),
             ...(req.speed === undefined ? {} : { speed: req.speed }),
+            ...(req.effect === undefined ? {} : { effect: req.effect }),
             // The worker's queue lets a normal request pass a low one.
             ...(req.priority === "low" ? { low: true } : {}),
           });

@@ -1,0 +1,74 @@
+# Personal Windows build WITH manual chat reading (R155): the personal baseline
+# plus the sherpa-onnx runtime, the upstream herta-best-e72 bundle (staged and
+# manifest-verified by scripts/stage-chat-voice.mjs) and the app's lexicon
+# override. Built only by scripts/dist-voice.mjs; the default build stays
+# electron-builder.personal.yml with no voice payload. Still no update feed,
+# realtime persona voice, voice clips or 3D.
+appId: personal.herta.atelier
+productName: The Herta
+electronDist: node_modules/electron/dist
+copyright: Copyright © 2026 PersonaCLI and contributors. Personal derivative; see LICENSE and THIRD-PARTY-NOTICES.md.
+directories:
+  buildResources: build
+  output: release-voice
+files:
+  - out/**
+  - "!out/bundle-manifest.json"
+  - "!out/renderer/device-scene/**"
+  - "!out/renderer/upstream-assets/**"
+  - resources/herta-icon.png
+  - "!node_modules/**"
+asarUnpack:
+  - resources/herta-icon.png
+npmRebuild: false
+electronLanguages:
+  - en-US
+  - zh-CN
+  - zh-TW
+extraResources:
+  - from: resources/licenses/lucian-ui-MIT.txt
+    to: licenses/lucian-ui-MIT.txt
+  - from: ../../LICENSE
+    to: LICENSE
+  - from: chat-voice/THIRD-PARTY-NOTICES.md
+    to: THIRD-PARTY-NOTICES.md
+  - from: ../../assets/ASSET_MANIFEST.md
+    to: ASSET_MANIFEST.md
+  - from: ../../docs/ASSET_AUDIT.md
+    to: ASSET_AUDIT.md
+  - from: resources/licenses/atelier-geometric-LICENSE.txt
+    to: licenses/atelier-geometric-LICENSE.txt
+  - from: resources/licenses/MapleMono-OFL.txt
+    to: licenses/MapleMono-OFL.txt
+  - from: resources/licenses/NotoSerifSC-OFL.txt
+    to: licenses/NotoSerifSC-OFL.txt
+  - from: tts-runtime
+    to: tts-runtime
+  - from: chat-voice/herta-best-e72
+    to: tts/herta-best-e72
+  - from: resources/tts/herta-lexicon-overrides.txt
+    to: tts/herta-lexicon-overrides.txt
+  - from: resources/licenses/chat-voice-NOTICE.txt
+    to: licenses/chat-voice-NOTICE.txt
+publish: null
+win:
+  target:
+    - target: nsis
+      arch: [x64]
+    - target: portable
+      arch: [x64]
+  icon: build/icon.ico
+  forceCodeSigning: false
+nsis:
+  artifactName: The-Herta-Setup-${version}-${arch}.${ext}
+  oneClick: false
+  perMachine: false
+  allowToChangeInstallationDirectory: true
+  createDesktopShortcut: true
+  shortcutName: The Herta
+  uninstallDisplayName: The Herta
+  deleteAppDataOnUninstall: false
+portable:
+  artifactName: The-Herta-${version}-portable-${arch}.${ext}
+
+

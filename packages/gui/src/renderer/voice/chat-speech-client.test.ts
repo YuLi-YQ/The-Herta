@@ -4,7 +4,7 @@ import type { ChatSpeechEvent, ChatSpeechReply, ChatSpeechRequest, ChatSpeechSna
 import type { createChatSpeechPlayer } from "./chat-speech-player.js";
 
 const snapshot = (): ChatSpeechSnapshot => ({ settingsRevision: 1,
-  settings: { enabled: true, voiceId: "local-one", rate: 1, volume: .8 },
+  settings: { enabled: true, voiceId: "local-one", rate: 1, volume: .8, effect: "none" },
   voices: [{ id: "local-one", label: "本地音色" }], availability: { available: true }, job: null });
 async function setup() {
   let event!: (value: ChatSpeechEvent) => void, playback!: Parameters<typeof createChatSpeechPlayer>[0], sequence = 0;
