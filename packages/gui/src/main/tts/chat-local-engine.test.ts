@@ -1,5 +1,5 @@
 // @vitest-environment node
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, expect, it, vi } from "vitest";
@@ -66,4 +66,37 @@ it("R155 sends speaker 0, the saved rate and the saved effect, and never synthes
     expect(await chat.engine.synthesize({ utteranceId: "j", seq: 1, text: "旧音色。", lang: "zh", voiceId: "zf_001", rate: 1, effect: "none" }, signal)).toBeNull();
     expect(synthesize).toHaveBeenCalledOnce();
   } finally { chat.dispose(); }
+});
+
+/** Shape of one row the frontend can use: 1-3 phone tokens and a tone per syllable, "/" only between words,
+ *  and one syllable per character (an erhua R folds 儿 into the syllable before it). */
+function rowProblem(word: string, tokens: string[]): string | null {
+  if (!/^\p{Script=Han}{1,10}$/u.test(word)) return "word must be 1-10 Han characters (longer rows never match)";
+  if (tokens.at(-1) !== "/") return "row must end with /";
+  let phones = 0, syllables = 0, erhua = 0, previous = "/";
+  for (const token of tokens) {
+    if (token === "/") { if (phones > 0 || previous === "/") return "misplaced /"; }
+    else if (/^[1-5]$/.test(token)) { if (phones < 1 || phones > 3) return "syllable needs 1-3 phones before its tone"; syllables++; phones = 0; }
+    else if ([...token].length === 1) { phones++; if (token === "R") erhua++; }
+    else return `token "${token}" is not a single character`;
+    previous = token;
+  }
+  return syllables + erhua === [...word].length ? null : "syllables do not match the characters";
+}
+
+it("R157 keeps the app's override file loadable and holds the readings chosen by ear", () => {
+  const bytes = readFileSync(new URL("../../../resources/tts/herta-lexicon-overrides.txt", import.meta.url));
+  // The engine admits a non-empty file of at most 64 KiB; sherpa keeps the first row of a word, so a duplicate is silently lost.
+  expect(bytes.length).toBeGreaterThan(0); expect(bytes.length).toBeLessThanOrEqual(64 * 1024);
+  const text = bytes.toString("utf8");
+  expect(text.charCodeAt(0)).not.toBe(0xfeff); expect(text).not.toContain("\r"); expect(text.endsWith(" /\n")).toBe(true);
+  const rows = text.slice(0, -1).split("\n").map(line => { const [word = "", ...tokens] = line.split(" "); return { word, tokens }; });
+  expect(rows.flatMap(({ word, tokens }) => { const problem = rowProblem(word, tokens); return problem ? [`${word}: ${problem}`] : []; })).toEqual([]);
+  const reading = new Map(rows.map(({ word, tokens }): [string, string] => [word, tokens.join(" ")]));
+  expect(reading.size).toBe(rows.length);
+  // R155/R156 fixes, the R157 cross-word third tones, and two of the rows that keep a word starting with the second character whole.
+  expect(Object.fromEntries(["上调", "消息", "把你", "已准备", "给你", "我想", "我也", "我想起", "我也许"].map(word => [word, reading.get(word)]))).toEqual({
+    "上调": "ㄕ ㄤ 4 ㄊ 要 2 /", "消息": "ㄒ 要 1 ㄒ ㄧ 1 /", "把你": "ㄅ ㄚ 2 ㄋ ㄧ 3 /", "已准备": "ㄧ 2 ㄓ 文 3 ㄅ ㄟ 4 /", "给你": "ㄍ ㄟ 2 ㄋ ㄧ 3 /",
+    "我想": "我 2 ㄒ 阳 3 /", "我也": "我 2 ㄝ 3 /", "我想起": "我 3 / ㄒ 阳 2 ㄑ ㄧ 3 /", "我也许": "我 3 / ㄝ 2 ㄒ ㄩ 3 /",
+  });
 });

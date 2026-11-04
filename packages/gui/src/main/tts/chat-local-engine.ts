@@ -16,9 +16,14 @@ export const CHAT_LOCAL_VOICES = Object.freeze([
 export const CHAT_MODEL_ID = TTS_BUNDLE_ID;
 /**
  * App-owned pronunciation fixes beside the bundle (the bundle stays byte-identical). The file
- * cannot hold comments, so its lines are listed here: 上调 as shàng tiáo (the bundle has diào;
+ * cannot hold comments, so its lines are described here: 上调 as shàng tiáo (the bundle has diào;
  * R154/R155); 消息 with 息 in the first tone (R156: with the bundle's light 息 the model voices
- * 消 low and falling; the user chose this reading by ear).
+ * 消 low and falling; the user chose this reading by ear). R157: the frontend applies third-tone
+ * sandhi only inside a lexicon word, so 把你, 已准备, 给你, 我想 and 我也 are rows with the first
+ * syllable in the second tone (chosen by ear). sherpa takes the longest row from the left, so each
+ * two-character row XY would cut a following word that starts with Y; the other 25 rows are X plus
+ * such a word whose own reading would change (我想起, 我也许, 给你好 …): X turns second tone only
+ * before a third-tone syllable, otherwise the row is the bundle's reading unchanged.
  */
 export const CHAT_LEXICON_OVERRIDES = "herta-lexicon-overrides.txt";
 const required = [TTS_MODEL_FILE, "voices.bin", "frontend/tokens.txt", "frontend/lexicon-us-en.txt", "frontend/lexicon-zh.txt", "frontend/phone-zh.fst", "frontend/date-zh.fst", "frontend/number-zh.fst"];
