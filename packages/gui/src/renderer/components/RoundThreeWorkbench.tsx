@@ -60,7 +60,7 @@ import {
   REASON_KEY,
   RISK_KEY,
 } from "./Approval/risk-label.js";
-import { EvidenceDetail } from "./EvidenceDetail.js";
+import { EvidenceDetail, RecordFold } from "./EvidenceDetail.js";
 import { AttachmentTray, type TrayItem } from "./AttachmentTray.js";
 import {
   latestPictureResults,
@@ -92,7 +92,6 @@ import { attachmentImageUrl } from "../../shared/attachment-image.js";
 import type { StagedImageInfo } from "../ipc/bridge-types.js";
 import { MessageContent } from "./MessageContent.js";
 import { ProjectSidebar } from "./ProjectSidebar.js";
-import { RecoveryFacts } from "./RecoveryFacts.js";
 import { DemoPanel } from "./RoundTwoWorkbench.js";
 import { SettingsModal } from "./Settings/SettingsModal.js";
 import { UserInputCard } from "./UserInputCard.js";
@@ -104,6 +103,7 @@ import "../styles/round-three.css";
 import "../styles/round-ten.css";
 import "../styles/shell.css";
 import "../styles/composer.css";
+import "../styles/cards.css";
 
 type Demo = "chat" | "approval" | "diff";
 function projectName(path: string): string {
@@ -286,6 +286,49 @@ const PICTURE_USE_FAILED = {
   not_found: "这条消息的图片已经变化，请重试。",
   other: "未能更改图片的发送设置，请重试。",
 } as const;
+
+/** R163: the task's ID and working directory, from an icon in the top bar (they
+ *  were a 任务详情 disclosure heading every record). Escape, a second click or
+ *  a click elsewhere closes it; the text stays selectable. */
+function TaskDetails({ id, workspace }: { id: string; workspace: string }) {
+  const [open, setOpen] = useState(false);
+  const panel = useRef<HTMLDetailsElement>(null);
+  useEffect(() => {
+    if (!open) return;
+    const outside = (event: PointerEvent) => {
+      if (
+        panel.current &&
+        event.target instanceof Node &&
+        !panel.current.contains(event.target)
+      )
+        panel.current.open = false;
+    };
+    document.addEventListener("pointerdown", outside);
+    return () => document.removeEventListener("pointerdown", outside);
+  }, [open]);
+  return (
+    <Tooltip label="任务详情" portal off={open}>
+      <details
+        ref={panel}
+        className="herta-task-details"
+        onKeyDown={closeDetailsOnEscape}
+        onToggle={(event) => setOpen(event.currentTarget.open)}
+      >
+        <summary className="herta-topbar-icon" aria-label="任务详情">
+          <Icon name="info" />
+        </summary>
+        <div className="herta-task-details-panel">
+          <p>
+            {`任务 ID：${id}`}
+          </p>
+          <p>
+            {`工作目录：${workspace}`}
+          </p>
+        </div>
+      </details>
+    </Tooltip>
+  );
+}
 
 /** All task facts come from the subscribed session store. Demo state stays separate. */
 export function RoundThreeWorkbench(): JSX.Element {
@@ -1732,6 +1775,12 @@ export function RoundThreeWorkbench(): JSX.Element {
                     返回真实任务
                   </button>
                 )}
+                {!demo && session.sessionId && (
+                  <TaskDetails
+                    id={session.sessionId}
+                    workspace={session.backendWorkspace ?? ""}
+                  />
+                )}
                 <Tooltip label="工作区审阅" portal>
                   <button
                     type="button"
@@ -2017,16 +2066,21 @@ export function RoundThreeWorkbench(): JSX.Element {
                 </span>
                 <p className="herta-eyebrow">THE HERTA / WORKBENCH</p>
                 <h2>把难题拿来，别让我无聊。</h2>
-                <p>
-                  选好项目，我们就开始。还没准备目录？也可以先在独立工作区试试。
-                </p>
+                {/* R163: one main action. The sidebar holds the other ways in;
+                    连接与模型 stays here only while the connection is unfinished. */}
                 <div className="herta-actions">
-                  <button type="button" onClick={() => void openProject()}>
+                  <button
+                    type="button"
+                    className="herta-primary"
+                    onClick={() => void openProject()}
+                  >
                     打开项目文件夹
                   </button>
-                  <button type="button" onClick={() => openSettings(true)}>
-                    连接与模型
-                  </button>
+                  {readiness && !readiness.ready && (
+                    <button type="button" onClick={() => openSettings(true)}>
+                      连接与模型
+                    </button>
+                  )}
                 </div>
               </div>
               <div className="herta-welcome-art" aria-hidden="true">
@@ -2042,14 +2096,6 @@ export function RoundThreeWorkbench(): JSX.Element {
             </section>
           ) : (
             <section className="herta-transcript" aria-label="任务记录">
-              <details className="herta-session-details">
-                <summary>任务详情</summary>
-                <p className="herta-path">
-                  任务 ID：{session.sessionId}
-                  <br />
-                  工作目录：{session.backendWorkspace}
-                </p>
-              </details>
               {session.recordStart > 0 && (
                 <button
                   type="button"
@@ -2111,7 +2157,19 @@ export function RoundThreeWorkbench(): JSX.Element {
                               !block.evidenceDetail &&
                               (block.label === "差分协处理器" ||
                                 block.body.startsWith("patch preview:")))
-                          ) && (
+                          ) &&
+                          // R163: a row with evidence (a coprocessor step, a resume's
+                          // facts) is one fold line with its time, not a message.
+                          (block.kind === "system" &&
+                          (block.evidenceDetail || block.recoverySummary) ? (
+                            <RecordFold
+                              label={block.label}
+                              text={stepDisplayBody(block, recordT)}
+                              at={block.at}
+                              evidence={block.evidenceDetail}
+                              recovery={block.recoverySummary}
+                            />
+                          ) : (
                             <article
                               className={
                                 block.kind === "user"
@@ -2152,18 +2210,8 @@ export function RoundThreeWorkbench(): JSX.Element {
                                 }
                                 at={block.at}
                               />
-                              {block.kind === "system" &&
-                                block.recoverySummary && (
-                                  <RecoveryFacts
-                                    facts={block.recoverySummary}
-                                  />
-                                )}
-                              {block.kind === "system" &&
-                                block.evidenceDetail && (
-                                  <EvidenceDetail text={block.evidenceDetail} />
-                                )}
                             </article>
-                          )}
+                          ))}
                         </Fragment>
                       )),
                     group.round && (
@@ -2193,16 +2241,28 @@ export function RoundThreeWorkbench(): JSX.Element {
                   shown where it is asked, so the line steps aside for them. */}
               {busy && !overlay && !pendingInput && (
                 <p className="herta-waiting-line">
+                  {/* R163: only while the executor's run is live; the views it
+                      leaves behind stay unfinished-looking after it ends. */}
                   <WaitingStatus
                     receiving={session.streamingText !== null}
-                    label={session.live.views.some((tool) => !tool.done) ? "工具执行中" : undefined}
+                    label={
+                      session.backendActive &&
+                      session.live.views.some((tool) => !tool.done)
+                        ? "工具执行中"
+                        : undefined
+                    }
                   />
                 </p>
               )}
               {session.live.views.length > 0 &&
                 !rounds.some((round) => round.activities.length > 0) && (
-                  <details>
-                    <summary>工具活动 · {session.live.views.length}</summary>
+                  <details className="herta-fold herta-live-tools">
+                    <summary>
+                      <Icon name="chevronRight" className="herta-fold-mark" />
+                      <span className="herta-fold-text">
+                        工具活动 · {session.live.views.length}
+                      </span>
+                    </summary>
                     {session.live.views.map((tool) => (
                       <article key={tool.id}>
                         <strong>
@@ -2227,10 +2287,15 @@ export function RoundThreeWorkbench(): JSX.Element {
                     ))}
                   </details>
                 )}
+              {/* R163: the conclusion and its action on one line; what continuing
+                  does (and never repeats) stays written out under it. */}
               {session.resumable && (
-                <div>
+                <div className="herta-resume-note">
                   <p role="status">
-                    上次运行中断了。继续时会重新请求模型并沿用已保存的工具结果，已完成的操作不会再执行。
+                    <strong>上次运行中断了。</strong>
+                    <span>
+                      继续时会重新请求模型并沿用已保存的工具结果，已完成的操作不会再执行。
+                    </span>
                   </p>
                   {bridge.continueInterrupted && (
                     <button
@@ -2290,8 +2355,11 @@ export function RoundThreeWorkbench(): JSX.Element {
                   </button>
                 )}
               {visibleFailure && (
-                <details>
-                  <summary>诊断详情</summary>
+                <details className="herta-fold">
+                  <summary>
+                    <Icon name="chevronRight" className="herta-fold-mark" />
+                    <span className="herta-fold-text">诊断详情</span>
+                  </summary>
                   <p>
                     {visibleFailure.code} · {visibleFailure.stage}
                     {visibleFailure.status
@@ -2310,8 +2378,11 @@ export function RoundThreeWorkbench(): JSX.Element {
           {!demo && relocatedPath && (
             <section className="herta-error-card" aria-label="项目位置已变更">
               <p>项目位置已变更，当前任务仍使用原执行目录。</p>
-              <details>
-                <summary>目录详情</summary>
+              <details className="herta-fold">
+                <summary>
+                  <Icon name="chevronRight" className="herta-fold-mark" />
+                  <span className="herta-fold-text">目录详情</span>
+                </summary>
                 <p className="herta-path">原目录：{session.backendWorkspace}</p>
                 <p className="herta-path">新目录：{relocatedPath}</p>
               </details>
@@ -2374,7 +2445,13 @@ export function RoundThreeWorkbench(): JSX.Element {
                   {askReasonKey ? t(askReasonKey) : permissionAsk.summary}
                 </p>
               )}
-              {overlay.command && <pre>{overlay.command}</pre>}
+              {/* R163: the command and where it runs read as one block. */}
+              <div className="herta-approval-command">
+                {overlay.command && <pre>{overlay.command}</pre>}
+                <p className="herta-path">
+                  工作目录：{session.backendWorkspace}
+                </p>
+              </div>
               {askNotes.map((note) => (
                 <p key={note} className="herta-approval-note">
                   {note}
@@ -2386,14 +2463,21 @@ export function RoundThreeWorkbench(): JSX.Element {
                 </p>
               )}
               {permissionAsk?.diff && (
-                <details>
-                  <summary>待写入 diff（尚未执行）</summary>
+                <details className="herta-fold">
+                  <summary>
+                    <Icon name="chevronRight" className="herta-fold-mark" />
+                    <span className="herta-fold-text">
+                      待写入 diff（尚未执行）
+                    </span>
+                  </summary>
                   <pre>{permissionAsk.diff}</pre>
                 </details>
               )}
-              <p className="herta-path">工作目录：{session.backendWorkspace}</p>
-              <details className="herta-approval-diagnostics">
-                <summary>诊断信息</summary>
+              <details className="herta-approval-diagnostics herta-fold">
+                <summary>
+                  <Icon name="chevronRight" className="herta-fold-mark" />
+                  <span className="herta-fold-text">诊断信息</span>
+                </summary>
                 <p className="herta-path">
                   任务：{session.sessionId}
                   <br />
@@ -2426,7 +2510,11 @@ export function RoundThreeWorkbench(): JSX.Element {
               >
                 拒绝
               </button>
-              <button type="button" onClick={() => void cancel()}>
+              <button
+                type="button"
+                className="herta-approval-cancel"
+                onClick={() => void cancel()}
+              >
                 取消本轮
               </button>
             </div>

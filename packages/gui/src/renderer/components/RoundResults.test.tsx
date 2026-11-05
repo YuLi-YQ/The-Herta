@@ -1,7 +1,7 @@
 import type { RoundFileContent, RoundSummary } from "@herta/app-server";
 import { act, fireEvent, render as renderUI, screen, within } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { RoundReader, roundDiffRows } from "./RoundReader.js";
+import { RoundFileView, RoundReader, roundDiffRows } from "./RoundReader.js";
 import { cleanToolText, RoundResults } from "./RoundResults.js";
 import type { ReactElement, ReactNode } from "react";
 import { HertaBridgeProvider } from "../context/HertaBridgeContext.js";
@@ -21,31 +21,74 @@ const round: RoundSummary = { schemaVersion: 1, id: "r", sessionId: "s", attempt
 ], metrics: { totalTokens: null, cacheHitRate: null, outputTokensPerSecond: null, contextUsed: null, contextWindow: null, partial: true }, limitations: [] };
 
 afterEach(() => vi.useRealTimers());
+/** Opens a fold the way a click on its summary does. */
+function unfold(details: Element | null) {
+  const element = details as HTMLDetailsElement;
+  element.open = true;
+  fireEvent(element, new Event("toggle"));
+}
 describe("round result evidence UI", () => {
   it("keeps completed turns with failed tools visibly mixed and filters without changing totals", () => {
     render(<RoundResults round={round} onRead={vi.fn()} loadFile={vi.fn()} />);
     expect(screen.getByText("已结束 · 有失败项")).toBeInTheDocument();
     expect(screen.getByText("用时 1分3秒")).toBeInTheDocument();
-    fireEvent.click(screen.getByText("查看过程"));
+    unfold(document.querySelector(".round-process"));
+    const line = document.querySelector(".round-process > summary") as HTMLElement;
     fireEvent.click(screen.getByRole("button", { name: "仅失败" }));
     const process = document.querySelector(".round-tools") as HTMLElement;
     expect(within(process).getByText("检查代码")).toBeInTheDocument();
     expect(within(process).queryByText("修改代码")).not.toBeInTheDocument();
-    expect(screen.getByText("2 步 · 1 成功 · 1 失败")).toBeInTheDocument();
+    expect(line).toHaveTextContent("2 步");
+    expect(line).toHaveTextContent("1 项失败");
     fireEvent.click(screen.getByRole("button", { name: "涉及文件" }));
     expect(within(process).getByText("修改代码")).toBeInTheDocument();
     expect(within(process).queryByText("检查代码")).not.toBeInTheDocument();
+    expect(line).toHaveTextContent("2 步");
+    expect(line).toHaveTextContent("1 项失败");
     // Unreported usage is left out rather than shown as "--" (R72).
     expect(screen.queryByText(/本轮用量/)).toBeNull();
   });
-  it("uses separate file links and does not invent expandable empty tool details", () => {
+  it("ends a round in one fold line and its files card, with no second list of its tools (R163)", () => {
+    render(<RoundResults round={round} onRead={vi.fn()} loadFile={vi.fn()} />);
+    const process = document.querySelector(".round-process") as HTMLDetailsElement;
+    expect(process).toHaveClass("herta-fold");
+    expect(process.open).toBe(false);
+    const line = process.querySelector("summary") as HTMLElement;
+    for (const part of ["已结束 · 有失败项", "用时 1分3秒", "2 步", "1 项失败"])
+      expect(line).toHaveTextContent(part);
+    expect(screen.queryByText("查看过程")).toBeNull();
+    expect(screen.queryByText("本轮任务结果")).toBeNull();
+    expect(document.querySelector(".round-task-card")).toBeNull();
+    const section = screen.getByLabelText("本轮结果");
+    expect([...section.children].map((child) => child.className)).toEqual([
+      "round-process herta-fold",
+      "round-files-card",
+    ]);
+  });
+  it("leaves an unknown round time out of the line instead of writing --", () => {
+    render(<RoundResults round={{ ...round, status: "interrupted", durationMs: null }} onRead={vi.fn()} loadFile={vi.fn()} />);
+    const line = document.querySelector(".round-process > summary") as HTMLElement;
+    expect(line).toHaveTextContent("已中断");
+    expect(line).not.toHaveTextContent("用时");
+    expect(line).not.toHaveTextContent("--");
+  });
+  it("folds a tool's file links under its line and never makes an empty fold (R163)", () => {
     const read = vi.fn();
-    render(<RoundResults round={round} onRead={read} loadFile={vi.fn()} />);
-    const edit = document.querySelectorAll(".round-tool")[1] as HTMLElement;
-    expect(edit.querySelector("details")).toBeNull();
+    const bare = { id: "t9", attemptId: "a", kind: "glob", title: "查找配置", status: "succeeded" as const, durationMs: 10, summary: "", files: [] };
+    render(<RoundResults round={{ ...round, activities: [...round.activities, bare] }} onRead={read} loadFile={vi.fn(async () => null)} />);
+    const rows = document.querySelectorAll(".round-tool");
+    const edit = rows[1] as HTMLElement;
+    expect(edit.querySelector("details")).toHaveClass("herta-fold");
+    unfold(edit.querySelector("details"));
     fireEvent.click(within(edit).getByRole("button", { name: file.path }));
     expect(read).toHaveBeenCalledWith("r", "f", undefined);
     expect(screen.getByText("退出码 1", { exact: false })).toBeInTheDocument();
+    // A failure keeps its reason in sight under its line, outside the fold.
+    const failed = rows[0] as HTMLElement;
+    expect(within(failed).getByText("测试未通过").parentElement).toBe(failed);
+    // Nothing more to show: a plain line, not an empty fold.
+    expect((rows[2] as HTMLElement).querySelector("details")).toBeNull();
+    expect((rows[2] as HTMLElement).querySelector(".round-tool-static")).not.toBeNull();
   });
   it("does not let a slower hover result replace the current file, and Escape dismisses", async () => {
     vi.useFakeTimers();
@@ -99,6 +142,16 @@ describe("frozen file reader", () => {
     expect(screen.getByRole("button", { name: "修改前全文" })).not.toBeDisabled();
     expect(screen.getByText("删除后无文件")).toBeInTheDocument();
   });
+  it("says 只读 once in the pinned reader, and the hover preview still names its snapshot (R163)", () => {
+    const { unmount } = render(<RoundReader content={file} loading={false} onClose={vi.fn()} />);
+    const reader = screen.getByLabelText("文件阅读面板");
+    expect(reader.textContent?.match(/只读/g)).toHaveLength(1);
+    expect(within(reader).getByText("本轮净变化 · 只读")).toBeInTheDocument();
+    expect(within(reader).getByRole("button", { name: "关闭文件阅读" })).toHaveClass("herta-topbar-icon");
+    unmount();
+    render(<RoundFileView content={file} preview />);
+    expect(screen.getByText("本轮净变化 · 只读")).toBeInTheDocument();
+  });
 });
 it("opens the target page and highlights a search line, including another hit in the same file",()=>{
  const content={...file,sourceLabel:"当次搜索后的文件快照（读取视图）",after:Array.from({length:400},(_,i)=>`const value${i+1} = ${i+1};`).join("\n"),targetLine:250};
@@ -142,7 +195,7 @@ it("drops a bare 'denied' summary that only repeats the refused state (R45)", ()
  const refused = { id: "t3", attemptId: "a", kind: "run_command", title: "node -e console.log(1+1)", status: "denied" as const, durationMs: null, summary: "denied", command: "node -e console.log(1+1)", files: [] };
  const failed = { ...round.activities[0]!, id: "t4", summary: "denied by project rule" };
  render(<RoundResults round={{...round,activities:[refused,failed]}} onRead={vi.fn()} loadFile={vi.fn()} />);
- fireEvent.click(screen.getByText("查看过程"));
+ unfold(document.querySelector(".round-process"));
  const process = document.querySelector(".round-tools") as HTMLElement;
  expect(within(process).getAllByText("node -e console.log(1+1)").length).toBeGreaterThan(0);
  expect(within(process).queryByText("denied")).not.toBeInTheDocument();
@@ -164,5 +217,7 @@ describe("round result wording (R72)", () => {
   it("shows the round's usage once the service reports it", () => {
     render(<RoundResults round={{ ...round, metrics: { ...round.metrics, totalTokens: 1234 } }} onRead={vi.fn()} loadFile={vi.fn()} />);
     expect(screen.getByText(/本轮用量 1,234 tokens · 记录不完整/)).toBeInTheDocument();
+    // R163: inside the process, beside the filters, not a line of its own.
+    expect(screen.getByText(/本轮用量/).closest(".round-filters")).not.toBeNull();
   });
 });

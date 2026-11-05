@@ -34,6 +34,7 @@ const NAMES: IconName[] = [
   "gauge",
   "eye",
   "eyeOff",
+  "info",
 ];
 
 describe("line icons (R75)", () => {

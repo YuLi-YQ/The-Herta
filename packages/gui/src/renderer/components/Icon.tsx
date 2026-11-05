@@ -138,6 +138,13 @@ const SHAPES = {
       <path d="m4 4 16 16" />
     </>
   ),
+  /** The workbench task's details (ID and working directory), in the top bar (R163). */
+  info: (
+    <>
+      <circle cx="12" cy="12" r="8.5" />
+      <path d="M12 11v5.2M12 7.9v.1" />
+    </>
+  ),
 } as const;
 
 export type IconName = keyof typeof SHAPES;

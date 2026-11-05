@@ -5,7 +5,7 @@
   color: var(--herta-text, #e8e3ed);
   font-size: 14px;
   line-height: 1.6;
-  margin: 20px 0 28px;
+  margin: 0 0 24px;
   min-width: 0;
 }
 .round-results button,
@@ -37,43 +37,39 @@
   opacity: 0.4;
   cursor: default;
 }
+/* R163: the round is one fold line (styles/cards.css draws the row): its
+   state dot and label, then time, steps and failures, each after a dot. */
 .round-process {
-  margin-bottom: 16px;
+  margin-bottom: 8px;
 }
 .round-process > summary {
-  display: flex;
   flex-wrap: wrap;
-  gap: 10px;
-  align-items: center;
-  padding: 9px 0;
+}
+.round-status-label {
+  color: var(--herta-secondary);
+  font-weight: 500;
+}
+.round-status-label ~ span::before {
+  content: "·";
+  margin-right: 8px;
   color: var(--round-muted);
-  border-bottom: 1px solid var(--round-border);
-  cursor: pointer;
-  list-style: none;
-}
-/* One rotated "›" for every disclosure: "⌄"/"⌃" sit below the text
-   baseline in the UI font and looked misaligned (R44). */
-.round-process > summary::after {
-  content: "›";
-  display: inline-block;
-  transform: rotate(90deg);
-}
-.round-process[open] > summary::after {
-  transform: rotate(-90deg);
-}
-.round-process-hint {
-  margin-left: auto;
-  font-size: 12px;
 }
 .round-process-body {
-  padding: 10px 0;
+  margin: 4px 0 12px 22px;
+  min-width: 0;
 }
 .round-filters {
   display: flex;
   align-items: center;
   flex-wrap: wrap;
   gap: 4px;
+  margin: 4px 0;
   color: var(--round-muted);
+  font-size: 12px;
+}
+.round-results .round-filters button {
+  min-height: 24px;
+  padding: 0 8px;
   font-size: 12px;
 }
 .round-filters button[aria-pressed="true"],
@@ -86,40 +82,34 @@
   margin-left: auto;
 }
 .round-tools,
-.round-files-card ul,
-.round-task-card ul {
+.round-files-card ul {
   list-style: none;
   margin: 0;
   padding: 0;
 }
 .round-tool {
-  padding: 8px 0;
-  border-bottom: 1px solid #ffffff08;
+  padding: 0;
 }
-.round-tool summary,
+/* A tool with nothing to unfold lines up with the folding ones (no chevron). */
 .round-tool-static {
   display: flex;
   align-items: center;
   gap: 8px;
-  cursor: pointer;
-  min-height: 30px;
-  list-style: none;
-}
-.round-tool-static {
-  cursor: default;
-}
-.round-tool summary::before {
-  content: "›";
-  flex: 0 0 10px;
+  min-height: 28px;
+  padding: 2px 8px 2px 30px;
+  margin: 0 -8px;
   color: var(--round-muted);
+  font-size: 13px;
 }
-.round-tool details[open] > summary::before {
-  transform: rotate(90deg);
+.round-tool small {
+  flex: none;
+  font-size: 12px;
 }
 .round-tool-title {
   min-width: 0;
   overflow-wrap: anywhere;
   flex: 1;
+  color: var(--herta-text);
 }
 .round-tool-time {
   color: var(--round-muted);
@@ -158,20 +148,23 @@
 .round-tool.is-failed > details > summary .round-tool-title {
   color: var(--herta-error);
 }
+/* A failure's reason under its line, lined up with the title. */
 .round-tool-summary {
   color: var(--round-muted);
-  margin: 3px 0 3px 25px;
+  margin: 0 0 4px 36px;
   font-size: 12px;
   overflow-wrap: anywhere;
 }
 .round-tool-detail {
-  margin: 8px 0 5px 18px;
+  margin: 4px 0 8px 22px;
   border: 1px solid var(--round-border);
   border-radius: 10px;
   overflow: hidden;
 }
-.round-tool-detail > .round-note {
-  padding: 0 12px;
+.round-tool-detail > .round-note,
+.round-tool-detail > .round-tool-summary {
+  margin: 8px 12px;
+  padding: 0;
 }
 .round-command {
   display: flex;
@@ -205,7 +198,7 @@
   tab-size: 4;
 }
 .round-tool-files {
-  margin-left: 24px;
+  margin: 8px 12px;
   display: flex;
   flex-direction: column;
   align-items: start;
@@ -231,25 +224,23 @@
   text-overflow: ellipsis;
   white-space: nowrap;
 }
-.round-files-card,
-.round-task-card {
+.round-files-card {
   border: 1px solid var(--round-border);
-  border-radius: 13px;
+  border-radius: 10px;
   overflow: hidden;
-  margin: 12px 0;
+  margin: 4px 0 8px;
   background: var(--round-surface);
 }
 .round-files-card > header {
-  padding: 14px 16px;
+  padding: 8px 14px;
   display: flex;
   align-items: center;
   gap: 12px;
   border-bottom: 1px solid var(--round-border);
 }
-.round-files-card strong,
-.round-task-card strong {
-  font-size: 14px;
-  font-weight: 550;
+.round-files-card strong {
+  font-size: 13px;
+  font-weight: 600;
 }
 .round-diff-stat {
   display: inline-flex;
@@ -267,7 +258,7 @@
   color: var(--herta-error);
 }
 .round-files-card li {
-  padding: 7px 15px;
+  padding: 3px 14px;
 }
 .round-files-card li:hover {
   background: #ffffff04;
@@ -289,6 +280,9 @@
   font-size: 11px;
 }
 .round-file-icon {
+  flex: none;
+  width: 14px;
+  height: 14px;
   color: var(--herta-secondary);
 }
 .round-file-detail {
@@ -307,43 +301,16 @@
   color: var(--round-muted);
   margin: 8px 0;
 }
-.round-task-card > summary {
-  display: flex;
-  align-items: center;
-  gap: 12px;
-  padding: 12px 16px;
-  cursor: pointer;
-}
-.round-task-card > summary::after {
-  content: "›";
-  display: inline-block;
-  margin-left: auto;
-  transform: rotate(90deg);
-}
-.round-task-card[open] > summary::after {
-  transform: rotate(-90deg);
-}
-.round-task-card > summary > span {
-  color: var(--round-muted);
-  font-size: 12px;
-}
-.round-task-card li {
-  display: flex;
-  gap: 10px;
-  align-items: baseline;
-  padding: 6px 16px;
-}
-.round-task-card li > span:nth-child(2) {
-  flex: 1;
-  overflow-wrap: anywhere;
-  min-width: 0;
+.round-filters > .round-usage {
+  margin: 0 0 0 auto;
 }
 .round-limitations {
   color: var(--round-muted);
   font-size: 12px;
 }
-.round-limitations summary {
-  cursor: pointer;
+.round-limitations > ul {
+  margin: 4px 0 8px 22px;
+  padding-left: 16px;
 }
 .round-note {
   color: var(--herta-muted);
@@ -392,9 +359,6 @@
   display: block;
   font-size: 11px;
   margin-top: 3px;
-}
-.round-reader-header > button {
-  font-size: 22px;
 }
 .round-file-view {
   display: flex;

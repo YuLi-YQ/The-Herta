@@ -5,7 +5,9 @@ import type {
 } from "@herta/app-server";
 import { type ReactNode, useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
+import { Icon } from "./Icon.js";
 import { RoundFileView } from "./RoundReader.js";
+import { SearchResults } from "./WebSearch.js";
 import "./round-results.css";
 
 export interface RoundResultsProps {
@@ -105,6 +107,10 @@ function Output({ text, truncated }: { text: string; truncated?: boolean }) {
   );
 }
 
+/** R163: one line per tool — state dot, kind, title, state, time. What it did
+ *  (its summary, the files it touched, the command and its output) folds under
+ *  the line; a failure or refusal keeps its reason in sight below it. A tool
+ *  with nothing more to show stays a plain line, never an empty fold. */
 function ToolRow({
   activity,
   fileLink,
@@ -134,12 +140,24 @@ function ToolRow({
       disposed = true;
     };
   }, [expanded, fileTool, firstFile, loadFile, roundId]);
-  const hasDetails =
+  // A bare "denied" repeats the 已拒绝 state beside the title (R45).
+  const summary =
+    activity.summary &&
+    !(
+      activity.status === "denied" &&
+      /^denied\.?$/i.test(activity.summary.trim())
+    )
+      ? activity.summary
+      : "";
+  const loud = activity.status === "failed" || activity.status === "denied";
+  const output =
     activity.detail !== undefined ||
     activity.command !== undefined ||
     activity.cwd !== undefined ||
     activity.exitCode !== undefined;
-  const title = (
+  const folds =
+    output || activity.files.length > 0 || (summary !== "" && !loud);
+  const line = (
     <>
       <span
         className={`round-status-dot is-${activity.status}`}
@@ -159,10 +177,29 @@ function ToolRow({
   );
   return (
     <li className={`round-tool is-${activity.status}`}>
-      {hasDetails ? (
-        <details onToggle={(event) => setExpanded(event.currentTarget.open)}>
-          <summary>{title}</summary>
+      {folds ? (
+        <details
+          className="herta-fold"
+          onToggle={(event) => setExpanded(event.currentTarget.open)}
+        >
+          <summary>
+            <Icon name="chevronRight" className="herta-fold-mark" />
+            {line}
+          </summary>
           <div className="round-tool-detail">
+            {summary && !loud && (
+              <p className="round-tool-summary">{summary}</p>
+            )}
+            {activity.files.length > 0 && (
+              <div className="round-tool-files">
+                {activity.files.map((file) => (
+                  <span key={`${file.fileId}:${file.line ?? ""}`}>
+                    {fileLink(file.fileId, file.path, file.line)}
+                    {file.line ? <small> · 行 {file.line}</small> : null}
+                  </span>
+                ))}
+              </div>
+            )}
             {activity.command !== undefined && (
               <div className="round-command">
                 <code>{cleanToolText(activity.command)}</code>
@@ -193,30 +230,15 @@ function ToolRow({
               <RoundFileView content={file} />
             ) : activity.detail !== undefined ? (
               <Output text={activity.detail} truncated={activity.truncated} />
-            ) : (
+            ) : output ? (
               <p className="round-note">未记录输出。</p>
-            )}
+            ) : null}
           </div>
         </details>
       ) : (
-        <div className="round-tool-static">{title}</div>
+        <div className="round-tool-static">{line}</div>
       )}
-      {/* A bare "denied" repeats the 已拒绝 state beside the title (R45). */}
-      {activity.summary &&
-        !(
-          activity.status === "denied" &&
-          /^denied\.?$/i.test(activity.summary.trim())
-        ) && <p className="round-tool-summary">{activity.summary}</p>}
-      {activity.files.length > 0 && (
-        <div className="round-tool-files">
-          {activity.files.map((file) => (
-            <span key={`${file.fileId}:${file.line ?? ""}`}>
-              {fileLink(file.fileId, file.path, file.line)}
-              {file.line ? <small> · 行 {file.line}</small> : null}
-            </span>
-          ))}
-        </div>
-      )}
+      {summary && loud && <p className="round-tool-summary">{summary}</p>}
     </li>
   );
 }
@@ -229,6 +251,20 @@ const LEGACY_SCOPE_NOTE =
 const SCAN_SCOPE =
   "只统计工作区内的文本文件；依赖、构建、内部与凭据目录及符号链接不计入。";
 
+/** The round's state as a dot colour: a finished round with a failed step reads as failed. */
+function roundTone(status: RoundSummary["status"], failures: number): string {
+  if (status === "failed" || (status === "completed" && failures > 0))
+    return "failed";
+  if (status === "completed") return "succeeded";
+  if (status === "running" || status === "waiting") return "running";
+  return "unknown";
+}
+
+/** R163: a round ends in one fold line — state, time, steps, failures — and,
+ *  once it is over, the card of the files it changed. The line opens on the
+ *  process: web sources, public reasoning, the tool rows (filterable) and this
+ *  round's own usage. The card that listed the same tools a second time and
+ *  the separate usage line are gone; the composer's 用量 holds the task's. */
 export function RoundResults({ round, onRead, loadFile }: RoundResultsProps) {
   const limitations = round.limitations.filter(
     (reason) => reason !== LEGACY_SCOPE_NOTE,
@@ -359,9 +395,6 @@ export function RoundResults({ round, onRead, loadFile }: RoundResultsProps) {
   const failures = round.activities.filter(
     (item) => item.status === "failed",
   ).length;
-  const succeeded = round.activities.filter(
-    (item) => item.status === "succeeded",
-  ).length;
   const items = round.activities.filter(
     (item) =>
       filter === "all" ||
@@ -377,57 +410,89 @@ export function RoundResults({ round, onRead, loadFile }: RoundResultsProps) {
       : round.files
           .reduce((sum, file) => sum + (file[field] ?? 0), 0)
           .toLocaleString();
+  // This round's own usage; nothing reported means nothing shown (R72).
+  const usage =
+    round.metrics.totalTokens === null
+      ? null
+      : `本轮用量 ${round.metrics.totalTokens.toLocaleString()} tokens${
+          round.metrics.partial ? " · 记录不完整" : ""
+        }`;
+  const unchanged =
+    !active &&
+    round.files.length === 0 &&
+    round.activities.length > 0 &&
+    limitations.length === 0;
   return (
     <section className="round-results" aria-label="本轮结果">
-      <details className="round-process">
+      <details className="round-process herta-fold">
         <summary className={`round-status is-${round.status}`}>
-          <span>
+          <Icon name="chevronRight" className="herta-fold-mark" />
+          <span
+            className={`round-status-dot is-${roundTone(round.status, failures)}`}
+            aria-hidden="true"
+          />
+          <span className="round-status-label">
             {round.status === "completed" && failures
               ? "已结束 · 有失败项"
               : roundLabels[round.status]}
           </span>
-          <span>用时 {roundDuration(duration)}</span>
+          {/* An unknown time is left out, not written as "--" (R72). */}
+          {roundDuration(duration) !== "--" && (
+            <span>用时 {roundDuration(duration)}</span>
+          )}
+          {round.activities.length > 0 && (
+            <span>{round.activities.length} 步</span>
+          )}
           {failures > 0 && (
             <span className="round-failed">{failures} 项失败</span>
           )}
-          <span className="round-process-hint">查看过程</span>
+          {unchanged && <span title={SCAN_SCOPE}>本轮未修改文件</span>}
         </summary>
         <div className="round-process-body">
-          <SearchResults events={round.searches} running={round.status === 'running'} />
+          <SearchResults
+            events={round.searches}
+            running={round.status === "running"}
+          />
           {round.publicReasoning
             ?.filter((item) => item.text.trim())
             .map((item) => (
-              <details key={item.id} className="round-public-reasoning">
+              <details
+                key={item.id}
+                className="round-public-reasoning herta-fold"
+              >
                 <summary>
-                  {item.role === "persona" ? "黑塔" : "执行器"} ·{" "}
-                  {item.format === "summary"
-                    ? "思考摘要"
-                    : "服务返回的思考文本"}
+                  <Icon name="chevronRight" className="herta-fold-mark" />
+                  <span className="herta-fold-text">
+                    {item.role === "persona" ? "黑塔" : "执行器"} ·{" "}
+                    {item.format === "summary"
+                      ? "思考摘要"
+                      : "服务返回的思考文本"}
+                  </span>
                 </summary>
                 <Output text={item.text} truncated={item.truncated} />
               </details>
             ))}
-          <div className="round-filters" role="group" aria-label="工具记录筛选">
-            {(
-              [
-                ["all", "全部"],
-                ["failed", "仅失败"],
-                ["files", "涉及文件"],
-              ] as const
-            ).map(([value, label]) => (
-              <button
-                type="button"
-                key={value}
-                aria-pressed={filter === value}
-                onClick={() => setFilter(value)}
-              >
-                {label}
-              </button>
-            ))}
-            <span>
-              {round.activities.length} 步 · {succeeded} 成功 · {failures} 失败
-            </span>
-          </div>
+          {round.activities.length > 0 && (
+            <div className="round-filters" role="group" aria-label="工具记录筛选">
+              {(
+                [
+                  ["all", "全部"],
+                  ["failed", "仅失败"],
+                  ["files", "涉及文件"],
+                ] as const
+              ).map(([value, label]) => (
+                <button
+                  type="button"
+                  key={value}
+                  aria-pressed={filter === value}
+                  onClick={() => setFilter(value)}
+                >
+                  {label}
+                </button>
+              ))}
+              {usage && <span className="round-usage">{usage}</span>}
+            </div>
+          )}
           {items.length > 0 ? (
             <ol className="round-tools">
               {items.map((activity) => (
@@ -447,119 +512,85 @@ export function RoundResults({ round, onRead, loadFile }: RoundResultsProps) {
                 : "本轮未记录工具操作。"}
             </p>
           )}
+          {round.activities.length === 0 && usage && (
+            <p className="round-usage">{usage}</p>
+          )}
         </div>
       </details>
-      {!active && (
-        <>
-          {round.files.length > 0 ? (
-            <section className="round-files-card" aria-label="本轮修改文件">
-              <header>
-                <strong title={SCAN_SCOPE}>
-                  本轮修改 {round.files.length} 个文件
-                </strong>
-                <span className="round-diff-stat">
-                  <span className="round-added">+{total("added")}</span>
-                  <span className="round-removed">−{total("removed")}</span>
-                </span>
-              </header>
-              <ul>
-                {round.files
-                  .slice(0, filesExpanded ? undefined : 6)
-                  .map((file) => (
-                    <li key={file.id}>
-                      <div className="round-file-main">
-                        <span className="round-file-icon" aria-hidden="true">
-                          ▤
-                        </span>
-                        {fileLink(file.id, file.path)}
-                        <small>{changeLabels[file.kind]}</small>
-                        <span className="round-diff-stat">
-                          <span className="round-added">
-                            +{file.added ?? "--"}
-                          </span>
-                          <span className="round-removed">
-                            −{file.removed ?? "--"}
-                          </span>
-                        </span>
-                      </div>
-                      {file.previousPath && (
-                        <small className="round-file-detail">
-                          原路径：{file.previousPath}
-                        </small>
-                      )}
-                      {file.confidence === "observed" && (
-                        <small className="round-file-detail">
-                          期间检测到变化，归属未确认
-                        </small>
-                      )}
-                      {file.unavailable && (
-                        <small className="round-file-detail">
-                          {file.unavailable}
-                        </small>
-                      )}
-                    </li>
-                  ))}
-              </ul>
-              {round.files.length > 6 && (
-                <button
-                  className="round-expand"
-                  type="button"
-                  aria-expanded={filesExpanded}
-                  onClick={() => setFilesExpanded(!filesExpanded)}
-                >
-                  {filesExpanded
-                    ? "收起文件"
-                    : `展开全部 ${round.files.length} 个文件`}
-                </button>
-              )}
-            </section>
-          ) : round.activities.length > 0 || limitations.length > 0 ? (
-            <p className="round-empty-files" title={SCAN_SCOPE}>
-              {limitations.length
-                ? "未记录到可确认的文件变更，见下方记录限制。"
-                : "本轮未修改文件"}
-            </p>
-          ) : null}
-          {round.activities.length > 0 && (
-            <details className="round-task-card" open>
-              <summary>
-                <strong>本轮任务结果</strong>
-                <span>
-                  {succeeded} 执行成功
-                  {failures > 0 ? ` · ${failures} 失败` : ""}
-                </span>
-              </summary>
-              <ul>
-                {round.activities.map((item) => (
-                  <li key={item.id}>
-                    <span
-                      className={`round-status-dot is-${item.status}`}
-                      aria-hidden="true"
-                    />
-                    <span>
-                      <small>{toolLabel(item.kind)} · </small>
-                      {item.title}
+      {!active && round.files.length > 0 && (
+        <section className="round-files-card" aria-label="本轮修改文件">
+          <header>
+            <strong title={SCAN_SCOPE}>
+              本轮修改 {round.files.length} 个文件
+            </strong>
+            <span className="round-diff-stat">
+              <span className="round-added">+{total("added")}</span>
+              <span className="round-removed">−{total("removed")}</span>
+            </span>
+          </header>
+          <ul>
+            {round.files
+              .slice(0, filesExpanded ? undefined : 6)
+              .map((file) => (
+                <li key={file.id}>
+                  <div className="round-file-main">
+                    <Icon name="file" className="round-file-icon" />
+                    {fileLink(file.id, file.path)}
+                    <small>{changeLabels[file.kind]}</small>
+                    <span className="round-diff-stat">
+                      <span className="round-added">
+                        +{file.added ?? "--"}
+                      </span>
+                      <span className="round-removed">
+                        −{file.removed ?? "--"}
+                      </span>
                     </span>
-                    <span className={`round-state is-${item.status}`}>
-                      {activityLabels[item.status]}
-                    </span>
-                  </li>
-                ))}
-              </ul>
-            </details>
+                  </div>
+                  {file.previousPath && (
+                    <small className="round-file-detail">
+                      原路径：{file.previousPath}
+                    </small>
+                  )}
+                  {file.confidence === "observed" && (
+                    <small className="round-file-detail">
+                      期间检测到变化，归属未确认
+                    </small>
+                  )}
+                  {file.unavailable && (
+                    <small className="round-file-detail">
+                      {file.unavailable}
+                    </small>
+                  )}
+                </li>
+              ))}
+          </ul>
+          {round.files.length > 6 && (
+            <button
+              className="round-expand"
+              type="button"
+              aria-expanded={filesExpanded}
+              onClick={() => setFilesExpanded(!filesExpanded)}
+            >
+              {filesExpanded
+                ? "收起文件"
+                : `展开全部 ${round.files.length} 个文件`}
+            </button>
           )}
-          {/* Nothing reported means nothing to show, not a row of "--" (R72). */}
-          {round.metrics.totalTokens !== null && (
-            <p className="round-usage">
-              本轮用量 {round.metrics.totalTokens.toLocaleString()} tokens
-              {round.metrics.partial ? " · 记录不完整" : ""}
-            </p>
-          )}
-        </>
+        </section>
+      )}
+      {!active && round.files.length === 0 && limitations.length > 0 && (
+        <p className="round-empty-files" title={SCAN_SCOPE}>
+          未记录到可确认的文件变更，见下方记录限制。
+        </p>
       )}
       {limitations.length > 0 && (
-        <details className="round-limitations">
-          <summary>记录限制 · {limitations.length}</summary>
+        <details className="round-limitations herta-fold">
+          <summary>
+            <Icon name="chevronRight" className="herta-fold-mark" />
+            <span className="herta-fold-text">
+              记录限制 · {limitations.length}
+            </span>
+          </summary>
           <ul>
             {limitations.map((reason) => (
               <li key={reason}>{reason}</li>
@@ -594,4 +625,3 @@ export function RoundResults({ round, onRead, loadFile }: RoundResultsProps) {
     </section>
   );
 }
-import { SearchResults } from "./WebSearch.js";

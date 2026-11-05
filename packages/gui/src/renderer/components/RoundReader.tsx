@@ -10,6 +10,7 @@ import {
 } from "react";
 import { sanitizedFragment } from "./FileViewer/renderers/dom-html.js";
 import { highlightToHtml } from "./FileViewer/renderers/highlight.js";
+import { Tooltip } from "./Tooltip/Tooltip.js";
 import "./round-results.css";
 
 interface CodeRow {
@@ -156,13 +157,17 @@ function languageFor(content: RoundFileContent): string {
   );
 }
 
-/** Shared by the hover preview and pinned reader. Never reads the live disk. */
+/** Shared by the hover preview and pinned reader. Never reads the live disk.
+ *  `source` names the snapshot (… · 只读) above the code; the pinned reader
+ *  says it in its header instead, so it reads 只读 once (R163). */
 export function RoundFileView({
   content,
   preview = false,
+  source = true,
 }: {
   content: RoundFileContent;
   preview?: boolean;
+  source?: boolean;
 }) {
   const container = useRef<HTMLDivElement>(null);
   const target =
@@ -222,9 +227,11 @@ export function RoundFileView({
           </button>
         ))}
       </div>
-      <p className="round-reader-source">
-        {content.sourceLabel ?? "本轮冻结快照"} · 只读
-      </p>
+      {source && (
+        <p className="round-reader-source">
+          {content.sourceLabel ?? "本轮冻结快照"} · 只读
+        </p>
+      )}
       {target && (
         <p className="round-note">
           {target <= rows.length && mode !== "diff"
@@ -318,16 +325,26 @@ export function RoundReader({ content, loading, onClose }: RoundReaderProps) {
           <strong title={content?.path}>
             {loading ? "正在读取快照…" : (content?.path ?? "文件阅读")}
           </strong>
-          <span>历史记录 · 只读</span>
+          <span>
+            {content && !loading
+              ? (content.sourceLabel ?? "本轮冻结快照")
+              : "历史记录"}{" "}
+            · 只读
+          </span>
         </div>
-        <button
-          type="button"
-          aria-label="关闭文件阅读"
-          onClick={onClose}
-          ref={closeButton}
-        >
-          <Icon name="close" />
-        </button>
+        {/* In-flow, not a portal: opening the reader focuses this button,
+            and a portal hint would pop up on every opening. */}
+        <Tooltip label="关闭" sub="Esc" align="end">
+          <button
+            type="button"
+            className="herta-topbar-icon"
+            aria-label="关闭文件阅读"
+            onClick={onClose}
+            ref={closeButton}
+          >
+            <Icon name="close" />
+          </button>
+        </Tooltip>
       </header>
       {loading ? (
         <p className="round-note" role="status">
@@ -337,6 +354,7 @@ export function RoundReader({ content, loading, onClose }: RoundReaderProps) {
         <RoundFileView
           key={`${content.roundId}:${content.fileId}`}
           content={content}
+          source={false}
         />
       ) : (
         <p className="round-note">此文件的历史快照不可用。</p>

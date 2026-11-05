@@ -44,15 +44,6 @@
   color: var(--herta-secondary);
   font-size: 12px;
 }
-.herta-r3 .herta-session-details {
-  margin: 0 0 24px;
-  color: var(--herta-muted);
-  font-size: 12px;
-}
-.herta-r3 .herta-session-details > summary {
-  cursor: pointer;
-  width: fit-content;
-}
 .herta-r3 .herta-transcript > article {
   padding: 20px 0;
 }
@@ -189,19 +180,6 @@
   z-index: 3;
   background: var(--herta-elevated);
 }
-.herta-recovery-facts {
-  border-left: 2px solid var(--herta-gold);
-  padding: 8px 14px;
-  overflow-wrap: anywhere;
-  background: var(--herta-panel);
-}
-.herta-recovery-facts h3 {
-  margin-top: 0;
-}
-.herta-recovery-facts li {
-  margin: 10px 0;
-}
-
 /* A short status after an action sits in the same column as the cards and the
    transcript, not at the content area's edge (R79). */
 .herta-r3 .herta-notice {
@@ -381,9 +359,6 @@
 }
 
 /* The application chrome is in shell.css (R161); the message column keeps its shared geometry. */
-.herta-r3 .herta-session-details {
-  margin-bottom: 16px;
-}
 .herta-r3 .herta-composer > label {
   margin-bottom: 6px;
   color: var(--herta-muted);
@@ -426,12 +401,6 @@
 }
 .herta-r3 .herta-approval-body > p {
   margin: 0 0 8px;
-}
-.herta-r3 .herta-approval-body > pre {
-  margin: 0 0 8px;
-  padding: 8px 10px;
-  border-radius: 6px;
-  background: var(--herta-bg);
 }
 .herta-r3 .herta-approval-note {
   color: var(--herta-gold);

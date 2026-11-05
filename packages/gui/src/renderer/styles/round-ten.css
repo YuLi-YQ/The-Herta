@@ -201,9 +201,6 @@
     max-width: 42%;
   }
 }
-.herta-r10 .round-task-card > .round-note {
-  margin: 12px 16px;
-}
 .herta-r10 .herta-composer textarea:focus-visible {
   outline: none;
 }

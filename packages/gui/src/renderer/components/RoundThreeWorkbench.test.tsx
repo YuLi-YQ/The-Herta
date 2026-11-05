@@ -711,7 +711,11 @@ describe("round three bridge integration (deterministic UI, not real API evidenc
     expect(screen.queryByText("PRIVATE THOUGHT")).not.toBeInTheDocument();
     expect(screen.getByText("真实结论")).toBeInTheDocument();
     expect(screen.queryByText("退出码 0")).not.toBeInTheDocument();
-    const evidence = screen.getByText("执行结果与证据").closest("details")!;
+    // R163: the evidence row is one fold line (label, text, time), not a
+    // message with a 执行结果与证据 disclosure under it.
+    const evidence = screen.getByText("命令结束").closest("details")!;
+    expect(evidence).toHaveClass("herta-fold", "herta-record-fold");
+    expect(evidence.querySelector("summary")).toHaveTextContent("系统");
     evidence.open = true;
     fireEvent(evidence, new Event("toggle"));
     expect(screen.getByText("退出码 0")).toBeInTheDocument();
@@ -2462,4 +2466,93 @@ it("keeps the workbench composer to one row and the bar to what needs a hand (R1
   expect(document.querySelector(".herta-waiting-line")).toHaveTextContent("消息正在跨越银河");
   expect(bar.querySelector(".herta-status")).toBeNull();
   await act(async () => finish({ turnId: "t1" }));
+});
+
+it("keeps the welcome to one main action, and 连接与模型 only while the connection is unfinished (R163)", async () => {
+  const mock = createMockHertaBridge();
+  let ready = true;
+  mock.bridge.getProviderReadiness = vi.fn(
+    async (sessionId) =>
+      ({
+        sessionId: sessionId ?? null,
+        scope: "session",
+        ready,
+        ...(!ready ? { issue: { code: "model-unverified", message: "当前任务覆盖模型尚未验证", action: "validate", role: "executor" } } : {}),
+      }) as ProviderReadiness,
+  );
+  const first = render(<App bridge={mock.bridge} />);
+  await waitFor(() => expect(mock.bridge.getProviderReadiness).toHaveBeenCalled());
+  const welcome = document.querySelector<HTMLElement>(".herta-welcome")!;
+  expect(within(welcome).getAllByRole("button").map((button) => button.textContent)).toEqual(["打开项目文件夹"]);
+  expect(within(welcome).getByRole("button", { name: "打开项目文件夹" })).toHaveClass("herta-primary");
+  // The title keeps its subset text; the sentence under it is gone.
+  expect(welcome).toHaveTextContent("把难题拿来，别让我无聊。");
+  expect(welcome).not.toHaveTextContent("独立工作区");
+  first.unmount();
+  ready = false;
+  render(<App bridge={mock.bridge} />);
+  const unready = document.querySelector<HTMLElement>(".herta-welcome")!;
+  expect(await within(unready).findByRole("button", { name: "连接与模型" })).toBeInTheDocument();
+});
+
+it("shows the task's ID and directory from the top bar instead of a row heading the record (R163)", () => {
+  const mock = createMockHertaBridge();
+  render(<App bridge={mock.bridge} />);
+  act(() => mock.emitReset(snapshot()));
+  const transcript = screen.getByRole("region", { name: "任务记录" });
+  expect(within(transcript).queryByText("任务详情")).toBeNull();
+  const bar = document.querySelector<HTMLElement>(".herta-topbar")!;
+  const details = within(bar).getByLabelText("任务详情").closest("details")!;
+  expect(details.open).toBe(false);
+  expect(within(details).getByText("任务 ID：real-session-id")).toBeInTheDocument();
+  expect(within(details).getByText("工作目录：C:\\黑塔 实验室")).toBeInTheDocument();
+  details.open = true;
+  fireEvent(details, new Event("toggle"));
+  fireEvent.keyDown(details, { key: "Escape" });
+  expect(details.open).toBe(false);
+});
+
+it("says 工具执行中 only while the executor's run is live, not over its leftover views (R163)", async () => {
+  const mock = createMockHertaBridge();
+  let finish!: (value: { turnId: string }) => void;
+  mock.bridge.submitText = vi.fn(() => new Promise<{ turnId: string }>((resolve) => { finish = resolve; }));
+  render(<App bridge={mock.bridge} />);
+  act(() => mock.emitReset(snapshot()));
+  fireEvent.change(screen.getByLabelText("任务草稿 · 保存在本机"), { target: { value: "检查" } });
+  fireEvent.click(screen.getByRole("button", { name: "发送" }));
+  await waitFor(() => expect(mock.bridge.submitText).toHaveBeenCalled());
+  act(() => {
+    mock.emitAgent({ kind: "agent", event: { type: "turn.started", layer: "backend", userText: "检查" } });
+    mock.emitLive({ startedOps: 1, views: [{ id: "tool", tool: "run_command", stage: "running", started: true, done: false, streams: true, mode: "text", tail: "", lines: 0 }] });
+  });
+  expect(document.querySelector(".herta-waiting-line")).toHaveTextContent("工具执行中");
+  // The executor ends; its last view stays unfinished-looking, Herta is still writing.
+  act(() => mock.emitAgent({ kind: "agent", event: { type: "turn.finished", layer: "backend", summary: {} as never } }));
+  expect(document.querySelector(".herta-waiting-line")).not.toHaveTextContent("工具执行中");
+  expect(document.querySelector(".herta-waiting-line")).toHaveTextContent("消息正在跨越银河");
+  await act(async () => finish({ turnId: "t1" }));
+});
+
+it("folds the interrupted-run note to a conclusion beside its action, and the approval's command with its directory (R163)", () => {
+  const mock = createMockHertaBridge();
+  mock.bridge.continueInterrupted = vi.fn(async () => ({ turnId: "continued" }));
+  render(<App bridge={mock.bridge} />);
+  act(() => mock.emitReset({ ...snapshot(), resumable: true }));
+  const status = screen.getByRole("status");
+  expect(status.closest(".herta-resume-note")).not.toBeNull();
+  expect(within(status).getByText("上次运行中断了。").tagName).toBe("STRONG");
+  expect(status).toHaveTextContent("已完成的操作不会再执行");
+  expect(status.parentElement).toContainElement(screen.getByRole("button", { name: "继续中断的任务" }));
+  act(() => {
+    mock.emitTurn({ kind: "started", turnId: "approval-turn" });
+    mock.emitOverlay({ kind: "pending", overlay: { kind: "pending-permission", requestId: "request-r163", command: "node -e 1", tool: "run_command", summary: "inline", risk: "workspace_write", diff: "+x" } });
+  });
+  const approval = screen.getByRole("region", { name: "真实执行审批" });
+  const command = approval.querySelector(".herta-approval-command")!;
+  expect(within(command as HTMLElement).getByText("node -e 1").tagName).toBe("PRE");
+  expect(command).toHaveTextContent("工作目录：C:\\黑塔 实验室");
+  // Diff and diagnostics are fold lines; the decision stays in sight.
+  expect([...approval.querySelectorAll("details")].every((d) => d.classList.contains("herta-fold") && !d.open)).toBe(true);
+  expect(within(approval).getByRole("button", { name: "取消本轮" })).toHaveClass("herta-approval-cancel");
+  expect(within(approval).getByRole("button", { name: "允许本次" })).toBeEnabled();
 });
