@@ -16,7 +16,6 @@
     .herta-welcome-copy :is(h1, h2),
     .herta-chat-empty :is(h1, h2),
     .herta-chat-brand,
-    .herta-title > strong,
     .herta-eyebrow,
     .settings-nav-eyebrow
   ) {

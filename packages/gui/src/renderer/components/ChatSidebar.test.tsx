@@ -190,4 +190,28 @@ describe("ChatSidebar motion (R54)", () => {
     expect(from).toHaveBeenCalledTimes(1);
     view.unmount();
   });
+
+  it("puts Settings at the list's foot, below the recycle bin, open while a reply runs (R161)", () => {
+    const onSettings = vi.fn();
+    const manage = vi.fn(async () => true);
+    const view = render(
+      <ChatSidebar
+        chats={[chat("a", "话题", 3), chat("r", "回收的话题", 5, { archived: true })]}
+        activeId="a"
+        busy
+        manage={manage}
+        onSettings={onSettings}
+      />,
+    );
+    const settings = screen.getByRole("button", { name: "设置" });
+    expect(settings).not.toBeDisabled();
+    expect(screen.getByRole("button", { name: "新建聊天" })).toBeDisabled();
+    // The recycle bin stays just above the foot.
+    expect(settings.closest(".herta-sidebar-foot")?.previousElementSibling).toHaveClass("herta-chat-recycle");
+    fireEvent.click(settings);
+    expect(onSettings).toHaveBeenCalledTimes(1);
+    expect(manage).not.toHaveBeenCalled();
+    view.rerender(<ChatSidebar chats={[]} activeId={null} busy={false} manage={manage} />);
+    expect(screen.queryByRole("button", { name: "设置" })).toBeNull();
+  });
 });

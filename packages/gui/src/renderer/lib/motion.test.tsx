@@ -29,6 +29,6 @@ it("updates subscribers without resetting mode selection or drafts", () => {
  fireEvent.keyDown(screen.getByRole("tab",{name:"工作台"}),{key:"End"});
  act(()=>setMotionPreference("off"));
  expect(screen.getByText("off")).toBeInTheDocument();
- expect(screen.getByRole("tab",{name:"与黑塔聊天"})).toHaveAttribute("aria-selected","true");
+ expect(screen.getByRole("tab",{name:"聊天"})).toHaveAttribute("aria-selected","true");
  expect(screen.getByLabelText("draft")).toHaveValue("保留草稿");
 });

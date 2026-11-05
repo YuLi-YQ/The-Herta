@@ -178,11 +178,6 @@
   flex-shrink: 0;
   margin: 8px 0 0;
 }
-.herta-r3 .herta-toolbar > span:nth-child(2) {
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
 .herta-r3 form > button {
   margin: 6px 4px 0 0;
 }
@@ -347,7 +342,6 @@
   margin: 0;
   font-size: 14px;
 }
-.herta-r3 .herta-sidebar > button,
 .herta-r3 .herta-sidebar .herta-history > button:first-child {
   min-height: 32px;
   border-color: transparent;
@@ -359,19 +353,9 @@
   max-height: 40px;
   line-height: 20px;
 }
-.herta-r3 .herta-toolbar {
-  min-height: 44px;
-}
 @media (max-width: 900px) {
   .herta-r3 {
     --herta-content-gutter: 16px;
-  }
-  .herta-r3 .herta-toolbar {
-    flex-wrap: wrap;
-    gap: 6px;
-  }
-  .herta-r3 .herta-toolbar .herta-task-title {
-    flex-basis: 50%;
   }
   .herta-r3 .herta-composer-controls .herta-model-status {
     max-width: 200px;
@@ -400,25 +384,7 @@
   }
 }
 
-/* Compact application chrome; the message column keeps its shared geometry. */
-.herta-r3 .herta-toolbar {
-  padding: 6px 20px;
-  border-bottom-color: transparent;
-}
-.herta-r3 .herta-toolbar > button {
-  border-color: transparent;
-  background: transparent;
-}
-.herta-r3 .herta-sidebar > button {
-  min-height: 36px;
-  text-align: left;
-  border-radius: 7px;
-}
-.herta-r3 .herta-sidebar > .herta-settings-button {
-  border-top: 1px solid var(--herta-border);
-  border-radius: 0;
-  padding-top: 10px;
-}
+/* The application chrome is in shell.css (R161); the message column keeps its shared geometry. */
 .herta-r3 .herta-session-details {
   margin-bottom: 16px;
 }

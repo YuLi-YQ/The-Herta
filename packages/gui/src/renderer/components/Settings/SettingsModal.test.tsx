@@ -25,7 +25,7 @@ describe("The Herta settings navigation", () => {
     const dialog = screen.getByRole("dialog");
     expect(dialog).toHaveAccessibleName("The Herta 设置");
     expect(document.activeElement).toBe(dialog);
-    for (const name of ["连接与模型", "外观", "插件", "工作区", "快捷键", "关于"])
+    for (const name of ["连接与模型", "外观", "聊天存储", "插件", "工作区", "快捷键", "关于"])
       expect(screen.getByRole("button", { name })).toBeInTheDocument();
     for (const name of ["DeepSeek", "Coprocessor", "Voice", "Dream", "Update"])
       expect(screen.queryByRole("button", { name })).toBeNull();
@@ -122,6 +122,28 @@ it("returns focus to the current settings entry when the original trigger disapp
   rerender(wrap(false));
   expect(fallback).toHaveFocus();
   fallback.remove();
+});
+
+it("has the chat's storage page and shows the version on About (R161)", async () => {
+  const chat = { revision: 1, activeId: null, chats: [], contextStart: 0, contextNote: "", contextCharacters: 0, messages: [], busy: false, error: null };
+  const usage = { checkedAt: "2026-11-05T00:00:00.000Z", historyBytes: 2048, historyLimitBytes: 64 * 1048576, images: { bytes: 0, files: 0, limitBytes: 256 * 1048576 } };
+  const bridge = {
+    ...createMockHertaBridge().bridge,
+    getHertaChat: vi.fn(async () => chat),
+    manageHertaChat: vi.fn(async () => ({ ...chat, revision: 2, storage: usage })),
+  };
+  renderWithLocale(
+    <HertaBridgeProvider bridge={bridge}>
+      <SettingsModal open onClose={vi.fn()} appVersion="0.8.10" />
+    </HertaBridgeProvider>,
+  );
+  await screen.findByText(/还没有连接/);
+  fireEvent.click(screen.getByRole("button", { name: "聊天存储" }));
+  expect(await screen.findByRole("heading", { name: "聊天存储" })).toBeInTheDocument();
+  await screen.findByText(/2\.0 KiB \/ 64\.00 MiB/);
+  expect(bridge.manageHertaChat).toHaveBeenCalledWith({ type: "storage" });
+  fireEvent.click(screen.getByRole("button", { name: "关于" }));
+  expect(await screen.findByText("版本 0.8.10")).toBeInTheDocument();
 });
 
 it("fades the pane in when a section is picked, but not on opening (R73)", async () => {

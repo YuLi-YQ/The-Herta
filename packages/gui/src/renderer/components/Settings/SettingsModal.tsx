@@ -16,6 +16,7 @@ import {
 import { primeSettings } from "./settings-snapshot.js";
 import { WindowSettings } from "./WindowSettings.js";
 import { ChatSpeechSettings } from "./ChatSpeechSettings.js";
+import { ChatStorageSection } from "../ChatStorage.js";
 
 import { playEntrance } from "../../lib/gsap-motion.js";
 import { useMotionPreference } from "../../lib/motion.js";
@@ -29,12 +30,16 @@ export interface SettingsModalProps {
   readonly sessionId?: string;
   /** Explicit-purpose entries override the remembered page on opening only. */
   readonly initialSection?: Section;
+  /** Shown on the About page (R161: it left the title bar). */
+  readonly appVersion?: string;
 }
 
 const SECTIONS = [
   { key: "connections", label: "连接与模型" },
   { key: "appearance", label: "外观" },
   { key: "speech", label: "语音" },
+  // R161: the chat's storage usage and image cleanup, moved from the chat header.
+  { key: "storage", label: "聊天存储" },
   { key: "plugins", label: "插件" },
   { key: "workspace", label: "工作区" },
   { key: "shortcuts", label: "快捷键" },
@@ -55,6 +60,7 @@ export function SettingsModal({
   onClose,
   sessionId,
   initialSection,
+  appVersion,
 }: SettingsModalProps): JSX.Element | null {
   const { bridge } = useHertaBridge();
   const motion = useMotionPreference();
@@ -179,9 +185,17 @@ export function SettingsModal({
       if (prev && prev !== document.body && document.contains(prev)) {
         prev.focus?.({ preventScroll: true });
       } else {
-        document
-          .querySelector<HTMLElement>(".herta-settings-button, .sidebar-settings")
-          ?.focus?.({ preventScroll: true });
+        // Both sidebars have a Settings button since R161; the hidden area's
+        // one cannot take focus, so prefer the one on screen.
+        const buttons = Array.from(
+          document.querySelectorAll<HTMLElement>(
+            ".herta-settings-button, .sidebar-settings",
+          ),
+        );
+        (
+          buttons.find((button) => button.getClientRects().length > 0) ??
+          buttons[0]
+        )?.focus?.({ preventScroll: true });
       }
     }
   }, [open, mounted]);
@@ -311,6 +325,7 @@ export function SettingsModal({
           )}
           {section === "appearance" && <WindowSettings />}
           {section === "speech" && <ChatSpeechSettings active={open && !leaving} onControl={onControl} />}
+          {section === "storage" && <ChatStorageSection />}
           {section === "plugins" && <PluginSettings />}
           {section === "workspace" && (
             <>
@@ -345,6 +360,7 @@ export function SettingsModal({
               <p className="settings-intro">
                 The Herta · 个人二次创作桌面编程助手
               </p>
+              {appVersion && <p>版本 {appVersion}</p>}
               <p>
                 工作台连接你配置的模型服务，在权限档位与审批下执行工具，并保留过程记录与文件差分；与黑塔聊天是独立的对话空间，有自己的历史、附件与记忆。
               </p>

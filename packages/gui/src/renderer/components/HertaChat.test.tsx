@@ -185,8 +185,27 @@ it("stops chat independently and opens settings without invoking any tools", asy
   render(<HertaChat onSettings={settings} />);
   fireEvent.click(await screen.findByRole("button", { name: "停止" }));
   expect(mock.bridge.stopHertaChat).toHaveBeenCalledTimes(1);
-  fireEvent.click(screen.getByRole("button", { name: "连接与模型" }));
+  // R161: Settings sits at the foot of the chat list, reachable during a reply,
+  // and opens the page used last; storage and connections left the header.
+  fireEvent.click(screen.getByRole("button", { name: "设置" }));
   expect(settings).toHaveBeenCalledTimes(1);
+  expect(settings).toHaveBeenCalledWith();
+  expect(screen.queryByRole("button", { name: "连接与模型" })).toBeNull();
+  expect(screen.queryByRole("button", { name: "存储空间" })).toBeNull();
+});
+it("opens Settings at 连接与模型 from the chat's connection prompts (R161)", async () => {
+  const settings = vi.fn();
+  const view = render(<HertaChat onSettings={settings} />);
+  await chatModelReady("m · Text provider");
+  const menu = await openChatModel();
+  fireEvent.click(within(menu).getByRole("button", { name: "管理连接与模型" }));
+  expect(settings).toHaveBeenLastCalledWith(true);
+  view.unmount();
+  settings.mockClear();
+  mock.bridge.getProviderSettings.mockResolvedValue({ settings: { providers: [] } });
+  render(<HertaChat onSettings={settings} />);
+  fireEvent.click(await screen.findByRole("button", { name: "打开设置" }));
+  expect(settings).toHaveBeenCalledWith(true);
 });
 
 const snap = (id: string, revision: number) => ({
@@ -478,45 +497,8 @@ it("previews image attachments and explains incompatible models",async()=>{
  expect((await screen.findByRole("button",{name:"查看图片 x.png"})).querySelector("img")).toHaveAttribute("src",`data:image/png;base64,${image.data}`);
  expect(screen.getByText(/当前模型未通过识图检测/)).toBeInTheDocument();
 });
-it("keeps chat controls available while a storage-only refresh is pending",async()=>{
- mock.bridge.manageHertaChat.mockImplementation(action=>action.type==="storage"?new Promise(()=>{}):mock.bridge.getHertaChat());
- const view=render(<HertaChat onSettings={vi.fn()}/>);
- await chatModelReady("m · Text provider");
- fireEvent.click(screen.getByRole("button",{name:"存储空间"}));
- await waitFor(()=>expect(mock.bridge.manageHertaChat).toHaveBeenCalledWith({type:"storage"}));
- expect(screen.getByRole("button",{name:"新建聊天"})).not.toBeDisabled();
- expect(screen.getByRole("textbox",{name:"给黑塔的消息"})).not.toBeDisabled();
- view.unmount();
-});
-
-it("keeps an existing chat error when storage refresh fails, then allows retry", async () => {
- mock.bridge.manageHertaChat.mockImplementation(action => action.type === "storage" ? Promise.reject(new Error("private storage path")) : mock.bridge.getHertaChat());
- render(<HertaChat onSettings={vi.fn()}/>);
- await chatModelReady("m · Text provider");
- const five=["a","b","c","d","e"].map(n=>({name:`${n}.pdf`,size:10,arrayBuffer:async()=>new ArrayBuffer(10)}));
- fireEvent.change(screen.getByLabelText("附加文件"),{target:{files:five}});
- await screen.findByText("每条消息最多附加4个文件。");
- fireEvent.click(screen.getByRole("button",{name:"存储空间"}));
- await screen.findByText("暂时无法读取用量，请稍后刷新。");
- expect(screen.getByText("每条消息最多附加4个文件。")).toBeInTheDocument();
- expect(screen.queryByText(/private storage path/)).not.toBeInTheDocument();
- mock.bridge.manageHertaChat.mockImplementation(()=>mock.bridge.getHertaChat());
- fireEvent.click(screen.getByRole("button",{name:"刷新用量"}));
- await waitFor(()=>expect(screen.queryByText("暂时无法读取用量，请稍后刷新。")).not.toBeInTheDocument());
- expect(screen.getByText("每条消息最多附加4个文件。")).toBeInTheDocument();
-});
-it("does not issue another refresh when reopening storage while pending", async () => {
- let finish!: (value: unknown) => void;
- mock.bridge.manageHertaChat.mockImplementation(action => action.type === "storage" ? new Promise(resolve=>{finish=resolve;}) : mock.bridge.getHertaChat());
- render(<HertaChat onSettings={vi.fn()}/>);
- await chatModelReady("m · Text provider");
- fireEvent.click(screen.getByRole("button",{name:"存储空间"}));
- document.querySelector('dialog[aria-label="聊天存储空间"]')!.removeAttribute("open");
- fireEvent.click(screen.getByRole("button",{name:"存储空间"}));
- expect(mock.bridge.manageHertaChat.mock.calls.filter(([action])=>action.type==="storage")).toHaveLength(1);
- finish(await mock.bridge.getHertaChat());
- await waitFor(()=>expect(screen.getByRole("button",{name:"刷新用量"})).not.toBeDisabled());
-});
+// R161: the storage panel is a Settings page now (ChatStorage.test.tsx covers
+// its reads, retries and cleanup); the chat no longer issues storage reads.
 
 it("isolates pending attachment imports across chats and ignores late completion", async () => {
  mock.bridge.getHertaChat.mockResolvedValue(snap("a",0));
@@ -621,6 +603,24 @@ it("marks the transcript away while the reader has left the newest line (R103)",
   await waitFor(() => expect(list).toHaveClass("is-away"));
   fireEvent.click(screen.getByRole("button", { name: "回到最新" }));
   await waitFor(() => expect(list).not.toHaveClass("is-away"));
+});
+it("draws its bar into the shell's top bar while shown and keeps the memory dialog in the panel (R161)", async () => {
+  mock.bridge.getHertaChat.mockResolvedValue(withMemory(false));
+  const lead = document.body.appendChild(document.createElement("div"));
+  const region = document.body.appendChild(document.createElement("div"));
+  const view = render(<HertaChat onSettings={vi.fn()} topbar={{ lead, region }} />);
+  const memory = await within(region).findByRole("button", { name: "黑塔的记忆 · 1" });
+  expect(within(lead).getByRole("button", { name: "收起聊天列表" })).toHaveAttribute("aria-expanded", "true");
+  await waitFor(() => expect(within(region).getByRole("heading", { level: 1 })).toHaveTextContent("话题A"));
+  expect(view.container.querySelector(".herta-chat-toolbar")).toBeNull();
+  fireEvent.click(memory);
+  expect(screen.getByRole("dialog", { name: "黑塔的记忆" }).closest(".herta-chat-panel")).not.toBeNull();
+  view.rerender(<HertaChat visible={false} onSettings={vi.fn()} topbar={{ lead, region }} />);
+  expect(lead).toBeEmptyDOMElement();
+  expect(region).toBeEmptyDOMElement();
+  view.unmount();
+  lead.remove();
+  region.remove();
 });
 // R62: memory edits work while a reply runs and report their own failures where they were made.
 const withMemory = (busy: boolean, messages: unknown[] = []) => ({

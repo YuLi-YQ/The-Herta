@@ -29,6 +29,6 @@ export function ModeTabs({ chatOpen, selectMode }: { chatOpen: boolean; selectMo
         const next = event.key === "Home" ? false : event.key === "End" ? true : !chat;
         selectMode(next);
         document.getElementById(next ? "herta-chat-tab" : "herta-workbench-tab")?.focus({ preventScroll: true });
-      }}>{chat ? "与黑塔聊天" : "工作台"}</button>)}
+      }}>{chat ? "聊天" : "工作台"}</button>)}
   </nav>;
 }

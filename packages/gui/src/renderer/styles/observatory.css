@@ -21,18 +21,11 @@
   --herta-gold:#896b39; --herta-on-accent:#fff;
   --herta-ui-shadow:0 8px 24px -12px #21182e20;
 }
-:root[data-appearance="observatory"] .herta-shell{grid-template-rows:64px minmax(0,1fr)}
-:root[data-appearance="observatory"] .herta-title{gap:24px;border-bottom:1px solid var(--herta-border)}
-:root[data-appearance="observatory"] .herta-version{color:var(--herta-muted);font-size:12px}
 :root[data-appearance="observatory"] .herta-shell button:not(.u039-tab){transition:background-color var(--herta-ui-fast) var(--herta-ui-ease),border-color var(--herta-ui-fast) var(--herta-ui-ease);}
-:root[data-appearance="observatory"] .herta-sidebar{padding:20px 14px 14px;gap:10px}
-:root[data-appearance="observatory"] .herta-sidebar > button{border-radius:12px;text-align:left}
-:root[data-appearance="observatory"] .herta-sidebar > button:first-child{background:var(--herta-elevated);border-color:var(--herta-border);padding:10px 14px}
 :root[data-appearance="observatory"] .herta-nav-group-label{letter-spacing:.04em;font-size:12px;color:var(--herta-muted)}
 :root[data-appearance="observatory"] .herta-nav-task{border-radius:10px}
 :root[data-appearance="observatory"] .herta-nav-task.is-active{background:var(--herta-elevated);box-shadow:inset 2px 0 var(--herta-control)}
 :root[data-appearance="observatory"] :is(.herta-nav-menu,.herta-model-menu){box-shadow:var(--herta-ui-shadow);border-radius:14px}
-:root[data-appearance="observatory"] .herta-chat-history > .herta-chat-new{border-radius:12px;text-align:left;padding:10px 14px;background:var(--herta-elevated);border-color:var(--herta-border)}
 :root[data-appearance="observatory"] .herta-chat-row{border-radius:10px}
 :root[data-appearance="observatory"] .herta-chat-row.is-active{background:var(--herta-elevated);box-shadow:inset 2px 0 var(--herta-control)}
 :root[data-appearance="observatory"] .herta-chat-row-menu{border-radius:14px;box-shadow:var(--herta-ui-shadow)}
@@ -59,10 +52,6 @@
 /* R56: the field's own top margin stacked on the card padding, so each card sat lower than it ended. */
 :root[data-appearance="observatory"] .herta-appearance-choice>.provider-field:first-child{margin-top:0}
 :root[data-appearance="observatory"] .herta-appearance-choice>.provider-field:last-child{margin-bottom:0}
-@media(max-width:800px){
-  :root[data-appearance="observatory"] .herta-title{gap:10px}
-  :root[data-appearance="observatory"] .herta-version{display:none}
-}
 @media(max-width:600px){
   :root[data-appearance="observatory"] .settings-card{flex-direction:column;max-width:calc(100vw - 24px);max-height:calc(100dvh - 24px)}
   :root[data-appearance="observatory"] .settings-nav{display:flex;flex-wrap:wrap;gap:4px;width:auto;padding:12px;border-right:0;border-bottom:1px solid var(--herta-border);max-height:30dvh;overflow-y:auto}
@@ -70,12 +59,5 @@
   :root[data-appearance="observatory"] .settings-nav-item{width:auto;margin:0;padding:8px 10px}
   :root[data-appearance="observatory"] .settings-content{min-height:0;padding:18px 16px;overscroll-behavior:contain}
   :root[data-appearance="observatory"] .herta-appearance-choice{padding:12px}
-
-  :root[data-appearance="observatory"] .herta-title > :is(strong,.herta-star){display:none}
-  :root[data-appearance="observatory"] .herta-title{padding-left:10px;padding-right:140px;min-width:0}
-  /* Keep the conversation title readable when its three utility actions need another row. */
-  :root[data-appearance="observatory"] .herta-chat-title{flex:1 1 0;min-width:100px}
-  :root[data-appearance="observatory"] .herta-chat-header-actions{flex:1 1 100%;justify-content:flex-end;gap:4px}
-  :root[data-appearance="observatory"] .herta-chat-header-actions button{flex:none;white-space:nowrap;padding:4px 8px}
 }
 @media(prefers-reduced-motion:reduce){:root[data-appearance="observatory"]{--herta-ui-fast:0ms}}

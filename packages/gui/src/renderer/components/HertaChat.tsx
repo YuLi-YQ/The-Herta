@@ -5,6 +5,7 @@ import { SearchToggle, SearchResults } from "./WebSearch.js";
 import { reasoningChoices } from "@herta/providers/reasoning";
 import { imageSupport, imageDataURL } from "@herta/providers/images";
 import { type ClipboardEvent, type DragEvent, useEffect, useLayoutEffect, useRef, useState } from "react";
+import { createPortal } from "react-dom";
 import {
   validateChatAttachments,
   type ChatAttachment,
@@ -43,11 +44,11 @@ import {
   ChatMessageAttachments,
   chatFileMeta,
 } from "./ChatAttachmentPreview.js";
-import { ChatStorage } from "./ChatStorage.js";
 import { ChatMemory } from "./ChatMemory.js";
 import { ChatSidebar } from "./ChatSidebar.js";
 import { ChatModelPicker } from "./ChatModelPicker.js";
 import { Icon } from "./Icon.js";
+import { Tooltip } from "./Tooltip/Tooltip.js";
 import {
   useAppendEntrance,
   useEntrance,
@@ -174,20 +175,6 @@ function pictureUseError(error: unknown): string {
       ? "黑塔正在回复，结束后再更改。"
       : "未能更改图片的发送设置，请重试。";
 }
-/** Image cleanup messages the main process may show as-is; anything else stays generic. */
-function cleanupError(error: unknown): string {
-  const value = String(error);
-  return [
-    "部分记录或文件无法检查，暂不能清理图片。",
-    "清理预览已过期，请重新预览。",
-    "隔离批次无效。",
-    "隔离批次不存在。",
-    "恢复后图片库会超过 256 MB 上限，请先备份或清理其他图片。",
-    "图片目录无效，暂不能清理。",
-    "请等待回复结束或先停止，再管理聊天。",
-  ].find((text) => value.includes(text)) ??
-    "图片整理未完成，请刷新存储空间查看当前状态；已移入隔离区的图片可以恢复。";
-}
 /** Memory messages the main process may show as-is; anything else stays generic. */
 function memoryError(error: unknown): string {
   const value = String(error);
@@ -200,14 +187,25 @@ function memoryError(error: unknown): string {
   ].find((text) => value.includes(text)) ??
     "记忆更改未保存，原有记忆保持不变。";
 }
+/** R161: the shell's one top bar. The chat draws its list toggle into `lead`
+ *  and its title, status and memory button into `region` while it is shown;
+ *  without them (a chat rendered on its own) the bar stays inside the panel. */
+export interface ChatTopbarSlots {
+  readonly lead: Element | null;
+  readonly region: Element | null;
+}
+
 export function HertaChat({
   visible = true,
   settingsOpen = false,
   onSettings,
+  topbar,
 }: {
   visible?: boolean;
   settingsOpen?: boolean;
-  onSettings: () => void;
+  /** `true` opens Settings at 连接与模型; nothing, at the page last used. */
+  onSettings: (connections?: boolean) => void;
+  topbar?: ChatTopbarSlots;
 }) {
   const { bridge } = useHertaBridge();
   const lastActivity = useRef(0);
@@ -816,17 +814,6 @@ export function HertaChat({
         (e) => settle(pictureUseError(e)),
       );
   };
-  // Errors stay inside the storage dialog instead of the chat banner behind it.
-  const cleanup = async (action: HertaChatAction): Promise<string | null> => {
-    speech.stop("message");
-    if (busy || !bridge.manageHertaChat) return "请等待回复结束或先停止，再管理聊天。";
-    try {
-      receive(await bridge.manageHertaChat(action));
-      return null;
-    } catch (e) {
-      return cleanupError(e);
-    }
-  };
   const send = async () => {
     const model = models.find((m) => m.key === selected),
       chatId = state.activeId;
@@ -902,6 +889,7 @@ export function HertaChat({
   // 回到最新 rises like the other small popovers when the reader scrolls away (R54).
   useEntrance(latest, "popover-up", Boolean(tail.away && active), visible);
   const toggleList = () => setListCollapsed((value) => !value);
+  const [actionSlot, setActionSlot] = useState<HTMLDivElement | null>(null);
   const contextCount = state.messages.length - state.contextStart;
   // The / menu and the 快捷操作 menu share what stops a command (R123).
   const composerState = {
@@ -1020,6 +1008,38 @@ export function HertaChat({
     onPromptAction: (pluginId, actionId, title) =>
       setPromptRequest({ pluginId, actionId, title, nonce: Date.now() }),
   });
+  // R161: the list toggle, the chat's name, its live status and the memory
+  // button sit in the shell's one top bar while the chat is shown. Storage
+  // moved to Settings; Settings itself is at the foot of the chat list.
+  const toggle = (
+    <Tooltip label={listCollapsed ? "展开聊天列表" : "收起聊天列表"} portal>
+      <button
+        type="button"
+        className="herta-topbar-icon herta-chat-toggle"
+        aria-label={listCollapsed ? "展开聊天列表" : "收起聊天列表"}
+        aria-expanded={!listCollapsed}
+        onClick={toggleList}
+      >
+        <Icon name="sidebar" />
+      </button>
+    </Tooltip>
+  );
+  const bar = (
+    <>
+      <h1 className="herta-topbar-title herta-chat-title" title={active?.title}>
+        {active?.title ?? "选择聊天或新建聊天"}
+      </h1>
+      {state.busy && (
+        <small className="herta-chat-status">
+          <WaitingStatus
+            startedAt={state.messages.at(-1)?.at}
+            receiving={Boolean(state.messages.at(-1)?.text)}
+          />
+        </small>
+      )}
+      <div className="herta-topbar-actions" ref={setActionSlot} />
+    </>
+  );
   return (
     <section
       ref={panel}
@@ -1031,6 +1051,8 @@ export function HertaChat({
       onPointerDownCapture={noteActivity}
       onKeyDownCapture={noteActivity}
     >
+      {topbar && visible && topbar.lead && createPortal(toggle, topbar.lead)}
+      {topbar && visible && topbar.region && createPortal(bar, topbar.region)}
       <div className={`herta-chat-body${listCollapsed ? " is-collapsed" : ""}`}>
         {!listCollapsed && (
           <ChatSidebar
@@ -1039,40 +1061,17 @@ export function HertaChat({
             activeId={state.activeId}
             busy={busy}
             manage={manage}
+            onSettings={() => onSettings()}
           />
         )}
         <section className="herta-chat-conversation" aria-label="当前聊天">
-          {/* One toolbar like the workbench's: list toggle, the chat's name,
-              its live status, and quiet actions (R46). */}
-          <header className="herta-chat-toolbar">
-            <button
-              type="button"
-              className="herta-chat-toggle"
-              aria-label={listCollapsed ? "展开聊天列表" : "收起聊天列表"}
-              aria-expanded={!listCollapsed}
-              onClick={toggleList}
-            >
-              <Icon name="sidebar" />
-            </button>
-            <h1 className="herta-chat-title" title={active?.title}>
-              {active?.title ?? "选择聊天或新建聊天"}
-            </h1>
-            {state.busy && (
-              <small className="herta-chat-status">
-                <WaitingStatus
-                  startedAt={state.messages.at(-1)?.at}
-                  receiving={Boolean(state.messages.at(-1)?.text)}
-                />
-              </small>
-            )}
-            <div className="herta-chat-header-actions">
-              <ChatStorage usage={state.storage} cleanup={state.imageCleanup} busy={busy} onRefresh={() => manage({ type: "storage" })} onCleanup={cleanup} />
-              <ChatMemory memory={state.memory} onManage={editMemory} />
-              <button type="button" onClick={onSettings}>
-                连接与模型
-              </button>
-            </div>
-          </header>
+          {!topbar && (
+            <header className="herta-chat-toolbar">
+              {toggle}
+              {bar}
+            </header>
+          )}
+          <ChatMemory memory={state.memory} onManage={editMemory} triggerSlot={actionSlot} />
           <div className={`herta-chat-messages${tail.away ? " is-away" : ""}`} ref={scroller}>
             {state.messages.length === 0 && (
               <div className="herta-chat-empty">
@@ -1204,7 +1203,7 @@ export function HertaChat({
                 <button
                   type="button"
                   onClick={() => {
-                    onSettings();
+                    onSettings(true);
                   }}
                 >
                   打开设置
@@ -1306,7 +1305,7 @@ export function HertaChat({
                       String(value),
                     );
                 }}
-                onManage={onSettings}
+                onManage={() => onSettings(true)}
               />
               {state.busy ? (
                 <button

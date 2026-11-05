@@ -1,14 +1,32 @@
-import { useRef, useState } from "react";
-import { Icon } from "./Icon.js";
+import { useCallback, useEffect, useRef, useState } from "react";
+import { useHertaBridge } from "../context/HertaBridgeContext.js";
 import type { ChatStorageUsage, HertaChatAction, HertaChatSnapshot } from "../../shared/herta-chat.js";
 
 const size = (bytes: number) => bytes === 0 ? "0 B" : bytes < 1024 ? `${bytes} B` : bytes < 1048576 ? `${(bytes / 1024).toFixed(1)} KiB` : `${(bytes / 1048576).toFixed(2)} MiB`;
-export function ChatStorage({ usage, cleanup, busy, onRefresh, onCleanup }: {
+/** Image cleanup messages the main process may show as-is; anything else stays generic. */
+function cleanupError(error: unknown): string {
+  const value = String(error);
+  return [
+    "部分记录或文件无法检查，暂不能清理图片。",
+    "清理预览已过期，请重新预览。",
+    "隔离批次无效。",
+    "隔离批次不存在。",
+    "恢复后图片库会超过 256 MB 上限，请先备份或清理其他图片。",
+    "图片目录无效，暂不能清理。",
+    "请等待回复结束或先停止，再管理聊天。",
+  ].find((text) => value.includes(text)) ??
+    "图片整理未完成，请刷新存储空间查看当前状态；已移入隔离区的图片可以恢复。";
+}
+/** The chat's storage usage and image cleanup (R43). Since R161 it is a page of
+ *  Settings instead of a dialog in the chat header; `refreshOnOpen` reads the
+ *  usage once the chat is idle, as opening the dialog used to. */
+export function ChatStorage({ usage, cleanup, busy, onRefresh, onCleanup, refreshOnOpen = false, note }: {
   usage?: ChatStorageUsage; cleanup?: HertaChatSnapshot["imageCleanup"]; busy: boolean;
   onRefresh: () => Promise<boolean>; onCleanup: (action: HertaChatAction) => Promise<string | null>;
+  refreshOnOpen?: boolean; note?: string;
 }) {
-  const dialog = useRef<HTMLDialogElement>(null);
   const pending = useRef(false);
+  const opened = useRef(false);
   const [refreshing, setRefreshing] = useState(false);
   const [failed, setFailed] = useState(false);
   const [working, setWorking] = useState(false);
@@ -24,6 +42,12 @@ export function ChatStorage({ usage, cleanup, busy, onRefresh, onCleanup }: {
     catch { setFailed(true); }
     finally { pending.current = false; setRefreshing(false); }
   }
+  // biome-ignore lint/correctness/useExhaustiveDependencies: one read per opening, as soon as the chat is idle; `refresh` is a new function every render.
+  useEffect(() => {
+    if (!refreshOnOpen || busy || opened.current) return;
+    opened.current = true;
+    void refresh();
+  }, [refreshOnOpen, busy]);
   async function act(action: HertaChatAction, rescan = true) {
     if (working) return;
     setWorking(true);
@@ -37,11 +61,8 @@ export function ChatStorage({ usage, cleanup, busy, onRefresh, onCleanup }: {
   }
   const preview = cleanup?.preview && cleanup.preview.token !== dismissed ? cleanup.preview : undefined;
   const locked = busy || working || refreshing;
-  return <>
-    <button type="button" disabled={busy} onClick={() => { dialog.current?.showModal(); void refresh(); }}>存储空间</button>
-    <dialog ref={dialog} className="herta-chat-memory" aria-label="聊天存储空间"
-      onClick={e => { if (e.target === e.currentTarget) dialog.current?.close(); }}>
-      <header><strong>聊天存储空间</strong><button type="button" aria-label="关闭存储空间" onClick={() => dialog.current?.close()}><Icon name="close" /></button></header>
+  return <div className="herta-chat-storage">
+      {note && <p role="status">{note}</p>}
       {failed && <p role="alert">暂时无法读取用量，请稍后刷新。</p>}
       {problem && <p role="alert">{problem}</p>}
       {cleanup?.notice && !problem && <p role="status">{cleanup.notice}</p>}
@@ -100,6 +121,83 @@ export function ChatStorage({ usage, cleanup, busy, onRefresh, onCleanup }: {
       </> : <p>{refreshing ? "正在查看存储空间…" : "尚未读取用量。"}</p>}
       <p>统计聊天记录与图片库，不含记忆和备份；回收区的聊天也占空间。清理图片时先移入隔离区，可以恢复。</p>
       <button type="button" disabled={busy || refreshing} onClick={() => void refresh()}>{refreshing ? "刷新中…" : "刷新用量"}</button>
-    </dialog>
-  </>;
+  </div>;
+}
+
+/** How often the settings page re-reads the chat while open: it only needs
+ *  the busy flag and the storage facts, not every streamed token. */
+const POLL_MS = 1000;
+/** One storage read per bridge at a time, also across leaving and reopening
+ *  the page (the dialog guarded the same with its own pending flag); whoever
+ *  waits on it gets its answer. */
+const reading = new WeakMap<object, Promise<HertaChatSnapshot>>();
+
+/** The Settings page "聊天存储": the same usage panel and host actions the chat
+ *  header's dialog had (R161). The main process still refuses image cleanup
+ *  while a reply runs. Opening Settings already takes the speech lane from the
+ *  chat (R156), so no reading is left to stop here. */
+export function ChatStorageSection() {
+  const { bridge } = useHertaBridge();
+  const [snapshot, setSnapshot] = useState<HertaChatSnapshot | null>(null);
+  const [unavailable, setUnavailable] = useState(false);
+  const latest = useRef<HertaChatSnapshot | null>(null);
+  const receive = useCallback((value: HertaChatSnapshot) => {
+    if (latest.current && value.revision < latest.current.revision) return;
+    latest.current = value;
+    setSnapshot(value);
+  }, []);
+  useEffect(() => {
+    let alive = true;
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    const poll = async () => {
+      try {
+        if (!bridge.getHertaChat) throw new Error();
+        const value = await bridge.getHertaChat();
+        if (alive) {
+          receive(value);
+          setUnavailable(false);
+        }
+      } catch {
+        if (alive) setUnavailable(true);
+      }
+      if (alive) timer = setTimeout(poll, POLL_MS);
+    };
+    void poll();
+    return () => {
+      alive = false;
+      clearTimeout(timer);
+    };
+  }, [bridge, receive]);
+  const onRefresh = async () => {
+    if (!bridge.manageHertaChat) return false;
+    let running = reading.get(bridge);
+    if (!running) {
+      running = bridge
+        .manageHertaChat({ type: "storage" })
+        .finally(() => reading.delete(bridge));
+      reading.set(bridge, running);
+    }
+    try {
+      receive(await running);
+      return true;
+    } catch {
+      return false;
+    }
+  };
+  const onCleanup = async (action: HertaChatAction): Promise<string | null> => {
+    if (latest.current?.busy || !bridge.manageHertaChat) return "请等待回复结束或先停止，再管理聊天。";
+    try {
+      receive(await bridge.manageHertaChat(action));
+      return null;
+    } catch (e) {
+      return cleanupError(e);
+    }
+  };
+  if (!snapshot)
+    return unavailable
+      ? <p role="alert">聊天记录暂不可用，无法读取存储空间。</p>
+      : <p>正在查看存储空间…</p>;
+  return <ChatStorage usage={snapshot.storage} cleanup={snapshot.imageCleanup} busy={snapshot.busy}
+    refreshOnOpen note={snapshot.busy ? "正在回复，结束后可以刷新或整理。" : undefined}
+    onRefresh={onRefresh} onCleanup={onCleanup} />;
 }

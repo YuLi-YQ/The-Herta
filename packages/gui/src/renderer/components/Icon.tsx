@@ -85,6 +85,29 @@ const SHAPES = {
       <path d="M12 7.5v5.2M12 16.3v.2" />
     </>
   ),
+  /* R161: the shell's top bar and sidebar foot. */
+  settings: (
+    <>
+      <path d="M4.5 8h8.5M17.5 8h2M4.5 16h2.5M11.5 16h8" />
+      <circle cx="15.2" cy="8" r="2.2" />
+      <circle cx="9.2" cy="16" r="2.2" />
+    </>
+  ),
+  /** Herta's memory: a bound notebook with its ribbon (the page edge at the
+   *  foot keeps it apart from `file` at 16px). */
+  memory: (
+    <>
+      <path d="M5.5 18V6a2 2 0 0 1 2-2h11v13.5h-11a2 2 0 0 0 0 4h11" />
+      <path d="M10 4v6l2-1.5 2 1.5V4" />
+    </>
+  ),
+  /** The workbench's workspace review: a changed file. */
+  review: (
+    <>
+      <path d="M7 3.5h6.5L18 8v11.5a1 1 0 0 1-1 1H7a1 1 0 0 1-1-1v-15a1 1 0 0 1 1-1Z" />
+      <path d="M13.5 3.5V8H18M9.5 12.5h5M12 10v5M9.5 17.5h5" />
+    </>
+  ),
 } as const;
 
 export type IconName = keyof typeof SHAPES;

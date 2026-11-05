@@ -32,12 +32,15 @@ export function ChatSidebar({
   busy,
   manage,
   visible = true,
+  onSettings,
 }: {
   chats: readonly Chat[];
   activeId: string | null;
   busy: boolean;
   manage: (action: HertaChatAction) => Promise<boolean>;
   visible?: boolean;
+  /** R161: the settings entry at the list's foot, as in the workbench. */
+  onSettings?: () => void;
 }) {
   const [menu, setMenu] = useState<string | null>(null);
   useEffect(() => { if (!visible) setMenu(null); }, [visible]);
@@ -73,7 +76,7 @@ export function ChatSidebar({
     <aside className="herta-chat-history" aria-label="聊天历史">
       <button
         type="button"
-        className="herta-chat-new"
+        className="herta-sidebar-action herta-chat-new"
         disabled={busy}
         onClick={() => void manage({ type: "create" })}
       >
@@ -137,6 +140,18 @@ export function ChatSidebar({
             </div>
           ))}
         </details>
+      )}
+      {onSettings && (
+        <div className="herta-sidebar-foot">
+          <button
+            type="button"
+            className="herta-sidebar-action herta-settings-button"
+            onClick={() => onSettings()}
+          >
+            <Icon name="settings" />
+            <span className="herta-icon-label">设置</span>
+          </button>
+        </div>
       )}
     </aside>
   );

@@ -2398,3 +2398,33 @@ it("R118 names each staging call's card and cancels it in the main process", asy
     screen.queryByRole("button", { name: "查看图片 slow.png" }),
   ).toBeNull();
 });
+
+it("keeps both areas in one top bar and Settings at both lists' foot (R161)", async () => {
+  const mock = createMockHertaBridge();
+  render(<App bridge={mock.bridge} />);
+  act(() => mock.emitReset(snapshot("a")));
+  const bar = document.querySelector<HTMLElement>(".herta-topbar")!;
+  expect(within(bar).getByRole("button", { name: "收起导航" })).toHaveAttribute("aria-expanded", "true");
+  expect(within(bar).getByRole("tablist", { name: "工作模式" })).toBeInTheDocument();
+  expect(within(bar).getByRole("heading", { level: 1 })).toBeInTheDocument();
+  expect(within(bar).getByRole("button", { name: "工作区审阅" })).toHaveAttribute("aria-expanded", "false");
+  expect(document.querySelector(".herta-main .herta-toolbar")).toBeNull();
+  // The version left the bar for Settings → 关于.
+  await act(async () => {});
+  expect(bar).not.toHaveTextContent(/v0\.1\.0/);
+  fireEvent.click(within(bar).getByRole("tab", { name: "聊天" }));
+  await waitFor(() =>
+    expect(within(bar).getByRole("button", { name: "收起聊天列表" })).toBeInTheDocument(),
+  );
+  expect(within(bar).queryByRole("button", { name: "收起导航" })).toBeNull();
+  expect(within(bar).queryByRole("button", { name: "工作区审阅" })).toBeNull();
+  expect(within(bar).getAllByRole("heading", { level: 1 })).toHaveLength(1);
+  const chat = document.getElementById("herta-chat-panel")!;
+  expect(within(chat).queryByRole("button", { name: "存储空间" })).toBeNull();
+  expect(within(chat).queryByRole("button", { name: "连接与模型" })).toBeNull();
+  fireEvent.click(within(chat).getByRole("button", { name: "设置" }));
+  expect(await screen.findByRole("dialog", { name: "The Herta 设置" })).toBeInTheDocument();
+  expect(screen.getByRole("button", { name: "聊天存储" })).toBeInTheDocument();
+  fireEvent.click(screen.getByRole("button", { name: "关于" }));
+  expect(await screen.findByText("版本 0.1.0")).toBeInTheDocument();
+});

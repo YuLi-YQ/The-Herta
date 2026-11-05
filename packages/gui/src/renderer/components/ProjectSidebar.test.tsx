@@ -292,12 +292,19 @@ describe("project sidebar pure navigation interactions", () => {
   it("blocks destructive operations during output and keeps switching callback available", () => {
     const props = fixture();
     render(<ProjectSidebar {...props} busy />);
-    expect(
-      menu("任务一任务菜单").getByRole("button", { name: "移除任务" }),
-    ).toBeDisabled();
-    expect(
-      menu("same项目菜单", 1).getByRole("button", { name: "移除项目" }),
-    ).toBeDisabled();
+    const removeTask = menu("任务一任务菜单").getByRole("button", { name: "移除任务" });
+    const removeProject = menu("same项目菜单", 1).getByRole("button", { name: "移除项目" });
+    // R161: still reachable and explained on hover or focus, but inert while a task runs.
+    for (const button of [removeTask, removeProject]) {
+      expect(button).toHaveAttribute("aria-disabled", "true");
+      fireEvent.click(button);
+    }
+    expect(props.onUpdate).not.toHaveBeenCalled();
+    expect(screen.queryByRole("form", { name: "确认移除项目" })).toBeNull();
+    fireEvent.focus(removeTask);
+    expect(document.querySelector(".tooltip--portal")).toHaveTextContent("先停止当前任务，再移除任务");
+    fireEvent.blur(removeTask);
+    expect(screen.queryByText("停止当前任务后可移除记录。")).toBeNull();
     fireEvent.click(screen.getByRole("button", { name: /任务二/ }));
     expect(props.onOpen).toHaveBeenCalledWith("s2");
   });

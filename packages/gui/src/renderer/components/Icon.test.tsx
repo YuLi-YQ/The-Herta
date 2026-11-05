@@ -26,6 +26,9 @@ const NAMES: IconName[] = [
   "arrowDown",
   "folder",
   "alert",
+  "settings",
+  "memory",
+  "review",
 ];
 
 describe("line icons (R75)", () => {

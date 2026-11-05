@@ -5,6 +5,7 @@ import { PromptActionPicker } from "./Plugins/PromptActionPicker.js";
 import { ModeTabs } from "./ModeTabs.js";
 import { HertaChat } from "./HertaChat.js";
 import { Icon } from "./Icon.js";
+import { Tooltip } from "./Tooltip/Tooltip.js";
 import welcomePortrait from "../assets/great-herta-welcome-v1.png";
 import { WorkbenchSearch } from "./WebSearch.js";
 import { ComposerModelPicker } from "./ComposerModelPicker.js";
@@ -100,6 +101,7 @@ import { RoundReader } from "./RoundReader.js";
 import { RoundDashboard } from "./RoundDashboard.js";
 import "../styles/round-three.css";
 import "../styles/round-ten.css";
+import "../styles/shell.css";
 
 type Demo = "chat" | "approval" | "diff";
 function projectName(path: string): string {
@@ -306,6 +308,16 @@ export function RoundThreeWorkbench(): JSX.Element {
   }, []);
   const [chatOpen, setChatOpen] = useState(false);
   const [chatVisited, setChatVisited] = useState(false);
+  // R161: one top bar for both areas; the chat draws its own controls into
+  // these two slots (HertaChat's ChatTopbarSlots) while it is shown.
+  const [topbarLead, setTopbarLead] = useState<HTMLDivElement | null>(null);
+  const [topbarRegion, setTopbarRegion] = useState<HTMLDivElement | null>(
+    null,
+  );
+  const chatTopbar = useMemo(
+    () => ({ lead: topbarLead, region: topbarRegion }),
+    [topbarLead, topbarRegion],
+  );
   const selectMode = (chat: boolean) => {
     setChatOpen(chat);
     if (chat) setChatVisited(true);
@@ -1655,25 +1667,99 @@ export function RoundThreeWorkbench(): JSX.Element {
         } as CSSProperties
       }
     >
-      <header className="herta-title">
+      {/* R161: the title row and both areas' toolbars in one bar. The version
+          moved to Settings → 关于. */}
+      <header className="herta-topbar">
         <span className="herta-star" aria-hidden="true">
           <Icon name="spark" />
         </span>
-        <strong>The Herta</strong>
+        <div className="herta-topbar-lead" ref={setTopbarLead}>
+          {!chatOpen && (
+            <Tooltip label={collapsed ? "展开导航" : "收起导航"} portal>
+              <button
+                type="button"
+                className="herta-topbar-icon"
+                aria-label={collapsed ? "展开导航" : "收起导航"}
+                aria-expanded={!collapsed}
+                onClick={() => setCollapsed((value) => !value)}
+              >
+                <Icon name="sidebar" />
+              </button>
+            </Tooltip>
+          )}
+        </div>
         <ModeTabs chatOpen={chatOpen} selectMode={selectMode} />
-        {appVersion && <small className="herta-version">v{appVersion}</small>}
+        <div className="herta-topbar-region" ref={setTopbarRegion}>
+          {!chatOpen && (
+            <>
+              <h1
+                className="herta-topbar-title herta-task-title"
+                title={session.title ?? undefined}
+              >
+                {demo
+                  ? "界面演示"
+                  : session.title ||
+                    sessions.find((item) => item.sessionId === session.sessionId)
+                      ?.title ||
+                    sessions
+                      .find((item) => item.sessionId === session.sessionId)
+                      ?.lastUserText?.slice(0, 45) ||
+                    (session.sessionId ? "未命名任务" : "新任务")}
+              </h1>
+              <span className="herta-status">
+                {pendingInput
+                  ? "等待你的回答"
+                  : busy
+                    ? overlay
+                      ? "等待审批"
+                      : "请求处理中"
+                    : session.sessionId
+                      ? failure || error || session.turnFailed
+                        ? "需要处理"
+                        : readiness && !readiness.ready
+                          ? "待完成配置"
+                          : "就绪"
+                      : "尚未创建任务"}
+              </span>
+              <div className="herta-topbar-actions">
+                {demo && (
+                  <button type="button" onClick={() => setDemo(null)}>
+                    返回真实任务
+                  </button>
+                )}
+                <Tooltip label="工作区审阅" portal>
+                  <button
+                    type="button"
+                    className="herta-topbar-icon"
+                    aria-label="工作区审阅"
+                    onClick={() => setReviewOpen((value) => !value)}
+                    aria-expanded={reviewOpen}
+                  >
+                    <Icon name="review" />
+                  </button>
+                </Tooltip>
+              </div>
+            </>
+          )}
+        </div>
       </header>
       <aside className="herta-sidebar" aria-label="项目与任务导航">
         <button
           type="button"
+          className="herta-sidebar-action"
           disabled={Boolean(session.overlay) || operation}
           onClick={() => void create()}
         >
           <Icon name="plus" />
           <span className="herta-icon-label">新建任务</span>
         </button>
-        <button type="button" onClick={() => void openProject()}>
-          打开项目文件夹
+        <button
+          type="button"
+          className="herta-sidebar-action"
+          onClick={() => void openProject()}
+        >
+          <Icon name="folder" />
+          <span className="herta-icon-label">打开项目文件夹</span>
         </button>
         {navigation ? (
           <ProjectSidebar
@@ -1836,13 +1922,16 @@ export function RoundThreeWorkbench(): JSX.Element {
             ))}
           </details>
         )}
-        <button
-          type="button"
-          className="herta-settings-button"
-          onClick={() => openSettings()}
-        >
-          设置
-        </button>
+        <div className="herta-sidebar-foot">
+          <button
+            type="button"
+            className="herta-sidebar-action herta-settings-button"
+            onClick={() => openSettings()}
+          >
+            <Icon name="settings" />
+            <span className="herta-icon-label">设置</span>
+          </button>
+        </div>
       </aside>
       {/* biome-ignore lint/a11y/useSemanticElements: the keyboard-adjustable splitter requires value semantics. */}
       <div
@@ -1883,53 +1972,6 @@ export function RoundThreeWorkbench(): JSX.Element {
         role="tabpanel"
         aria-labelledby="herta-workbench-tab"
       >
-        <div className="herta-toolbar">
-          <button
-            type="button"
-            aria-label={collapsed ? "展开导航" : "收起导航"}
-            onClick={() => setCollapsed((value) => !value)}
-          >
-            <Icon name="sidebar" />
-          </button>
-          <h1 className="herta-task-title" title={session.title ?? undefined}>
-            {demo
-              ? "界面演示"
-              : session.title ||
-                sessions.find((item) => item.sessionId === session.sessionId)
-                  ?.title ||
-                sessions
-                  .find((item) => item.sessionId === session.sessionId)
-                  ?.lastUserText?.slice(0, 45) ||
-                (session.sessionId ? "未命名任务" : "新任务")}
-          </h1>
-          <span className="herta-status">
-            {pendingInput
-              ? "等待你的回答"
-              : busy
-                ? overlay
-                  ? "等待审批"
-                  : "请求处理中"
-                : session.sessionId
-                  ? failure || error || session.turnFailed
-                    ? "需要处理"
-                    : readiness && !readiness.ready
-                      ? "待完成配置"
-                      : "就绪"
-                  : "尚未创建任务"}
-          </span>
-          <button
-            type="button"
-            onClick={() => setReviewOpen((value) => !value)}
-            aria-expanded={reviewOpen}
-          >
-            工作区审阅
-          </button>
-          {demo && (
-            <button type="button" onClick={() => setDemo(null)}>
-              返回真实任务
-            </button>
-          )}
-        </div>
         {navigationTarget !== undefined && (
           <section className="herta-approval" aria-label="切换任务确认">
             <h2>停止当前输出并切换任务？</h2>
@@ -2677,11 +2719,13 @@ export function RoundThreeWorkbench(): JSX.Element {
         <HertaChat
           visible={chatOpen}
           settingsOpen={settings}
-          onSettings={() => openSettings(true)}
+          onSettings={openSettings}
+          topbar={chatTopbar}
         />
       )}
       <SettingsModal
         open={settings}
+        appVersion={appVersion}
         {...(settingsPage ? { initialSection: settingsPage } : {})}
         onClose={() => setSettings(false)}
         {...(session.sessionId ? { sessionId: session.sessionId } : {})}

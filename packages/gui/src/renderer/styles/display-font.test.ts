@@ -19,7 +19,8 @@ const manifest = JSON.parse(
 const SHOWN: Record<string, string> = {
   "把难题拿来，别让我无聊。": "src/renderer/components/RoundThreeWorkbench.tsx",
   "这次，有什么有趣的事？": "src/renderer/components/HertaChat.tsx",
-  "The Herta": "src/renderer/components/RoundThreeWorkbench.tsx",
+  // R161: the title bar's word mark is gone; Settings' eyebrow still sets it.
+  "The Herta": "src/renderer/components/Settings/SettingsModal.tsx",
   "THE HERTA / WORKBENCH": "src/renderer/components/RoundThreeWorkbench.tsx",
 };
 

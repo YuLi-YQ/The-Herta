@@ -1,5 +1,7 @@
 import { useRef, useState } from "react";
+import { createPortal } from "react-dom";
 import { Icon } from "./Icon.js";
+import { Tooltip } from "./Tooltip/Tooltip.js";
 import type {
   HertaChatAction,
   HertaChatSnapshot,
@@ -11,9 +13,15 @@ type ManageMemory = (action: Action) => Promise<string | null>;
 export function ChatMemory({
   memory,
   onManage,
+  triggerSlot,
 }: {
   memory: HertaChatSnapshot["memory"];
   onManage: ManageMemory;
+  /** R161: where the opening button goes. Omitted, it sits in place; null
+   *  (the top bar slot is not mounted yet, or the chat is hidden), it is not
+   *  drawn; an element, it is portaled there. The dialog itself always stays
+   *  in the chat panel, under the panel's own styles. */
+  triggerSlot?: Element | null;
 }) {
   const [text, setText] = useState(""),
     [id, setId] = useState<string>(),
@@ -30,17 +38,32 @@ export function ChatMemory({
     setFailure(result);
     return result === null;
   };
-  return (
-    <>
+  const count = memory.items.length;
+  const trigger = (
+    <Tooltip label="黑塔的记忆" portal>
       <button
         type="button"
+        className="herta-topbar-icon herta-memory-button"
+        aria-label={`黑塔的记忆 · ${count}`}
         onClick={() => {
           setFailure(null);
           dialog.current?.showModal();
         }}
       >
-        黑塔的记忆 · {memory.items.length}
+        <Icon name="memory" />
+        {0 < count && (
+          <span className="herta-topbar-badge" aria-hidden="true">
+            {99 < count ? "99+" : count}
+          </span>
+        )}
       </button>
+    </Tooltip>
+  );
+  return (
+    <>
+      {triggerSlot === undefined
+        ? trigger
+        : triggerSlot && createPortal(trigger, triggerSlot)}
       <dialog
         ref={dialog}
         aria-label="黑塔的记忆"

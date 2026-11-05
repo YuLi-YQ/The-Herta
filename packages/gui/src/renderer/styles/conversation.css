@@ -5,23 +5,12 @@
 :root[data-appearance="observatory"] .herta-shell {
   --herta-composer-height: 80px;
   --herta-composer-min-height: 66px;
-  --herta-conversation-toolbar-height: 54px;
 }
 :root[data-appearance="observatory"] .herta-chat-body {
   grid-template-columns: calc(var(--herta-sidebar-width) + 1px) minmax(0, 1fr);
 }
 :root[data-appearance="observatory"] .herta-chat-body.is-collapsed {
   grid-template-columns: minmax(0, 1fr);
-}
-:root[data-appearance="observatory"] :is(.herta-sidebar, .herta-chat-history) {
-  padding: 20px 14px 14px;
-  gap: 10px;
-}
-:root[data-appearance="observatory"] :is(.herta-toolbar, .herta-chat-toolbar) {
-  min-height: 54px;
-  padding: 8px 20px;
-  gap: 12px;
-  border-bottom: 0;
 }
 :root[data-appearance="observatory"] :is(.herta-content, .herta-chat-messages) {
   scrollbar-width: auto;
@@ -140,12 +129,7 @@
   font-size: 12px;
   line-height: 1.5;
 }
-@media (max-width: 760px) {
-  :root[data-appearance="observatory"] :is(.herta-toolbar, .herta-chat-toolbar) {
-    padding: 6px 12px;
-  }
-}
-/* The two sidebars use the same temporary navigation shelf below the toolbar
+/* The two sidebars use the same temporary navigation shelf below the top bar
    on small displays. The toggle stays exposed; wide-window preferences survive. */
 @media (max-width: 600px) {
   :root[data-appearance="observatory"] .herta-shell[data-mode="workbench"] {
@@ -162,7 +146,7 @@
   }
   :root[data-appearance="observatory"] :is(.herta-sidebar, .herta-chat-history) {
     position: fixed;
-    top: calc(64px + var(--herta-conversation-toolbar-height));
+    top: var(--herta-topbar-height);
     bottom: 0;
     left: 0;
     z-index: 40;
@@ -171,21 +155,11 @@
     border-right: 1px solid var(--herta-border);
     box-shadow: var(--herta-ui-shadow);
   }
-  :root[data-appearance="observatory"] :is(.herta-toolbar, .herta-chat-toolbar) {
-    flex-wrap: wrap;
-    gap: 4px 8px;
-  }
 }
 @media (max-height: 720px) {
   :root[data-appearance="observatory"] .herta-shell {
     --herta-composer-height: 56px;
     --herta-composer-min-height: 56px;
-    --herta-conversation-toolbar-height: 44px;
-  }
-  :root[data-appearance="observatory"] :is(.herta-toolbar, .herta-chat-toolbar) {
-    min-height: 44px;
-    padding-top: 4px;
-    padding-bottom: 4px;
   }
   :root[data-appearance="observatory"] :is(.herta-content, .herta-chat-messages) {
     padding-top: 16px;

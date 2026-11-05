@@ -8,6 +8,13 @@ import type {
 import "./project-sidebar.css";
 import { playEntrance, useAppendEntrance } from "../lib/gsap-motion.js";
 import { Icon } from "./Icon.js";
+import { Tooltip } from "./Tooltip/Tooltip.js";
+
+/** R161: while a task runs, a removal stays reachable (focusable, hoverable)
+ *  and says why it waits, instead of a standing note under the list. */
+function Waits({ reason, children }: { reason: string | null; children: JSX.Element }) {
+  return reason ? <Tooltip label={reason} portal>{children}</Tooltip> : children;
+}
 
 export interface ProjectSidebarProps {
   view: ProjectNavigationView;
@@ -213,7 +220,12 @@ export function ProjectSidebar({
           ".herta-nav-menu button",
         );
         const menu = action?.closest<HTMLDetailsElement>(".herta-nav-actions");
-        if (menu && !(action as HTMLButtonElement).disabled) menu.open = false;
+        if (
+          menu &&
+          !(action as HTMLButtonElement).disabled &&
+          action?.getAttribute("aria-disabled") !== "true"
+        )
+          menu.open = false;
       }}
     >
       {[true, false].map((pinned) => {
@@ -249,27 +261,11 @@ export function ProjectSidebar({
                     }
                     disabled={pending}
                   >
-                    <svg
-                      className="herta-nav-folder"
-                      width="18"
-                      height="18"
-                      viewBox="0 0 24 24"
-                      fill="none"
-                      stroke="currentColor"
-                      strokeWidth="1.6"
-                      strokeLinecap="round"
-                      strokeLinejoin="round"
-                      aria-hidden="true"
-                    >
-                      <path d="M3 7V5a2 2 0 0 1 2-2h5l2 3h7a2 2 0 0 1 2 2v11a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V7Z" />
-                      <path d="M3 8h18" />
-                    </svg>
+                    <Icon name="folder" className="herta-nav-folder" />
                     <span className="herta-nav-label">
                       {project.alias || project.name}
                     </span>
-                    <span className="herta-nav-chevron" aria-hidden="true">
-                      ›
-                    </span>
+                    <Icon name="chevronRight" className="herta-nav-chevron" />
                     {project.pinned && (
                       <span
                         className="herta-nav-pin"
@@ -349,23 +345,26 @@ export function ProjectSidebar({
                           </>
                         )}
                       </details>
-                      <button
-                        type="button"
-                        disabled={locked}
-                        title={busy ? "先停止当前任务，再移除项目" : undefined}
-                        onClick={() => {
-                          setEdit({
-                            kind: "remove",
-                            id: project.projectId,
-                            name: project.alias || project.name,
-                            count: taskList(project).length,
-                          });
-                          setRecycle(false);
-                          setError(false);
-                        }}
-                      >
-                        移除项目
-                      </button>
+                      <Waits reason={busy ? "先停止当前任务，再移除项目" : null}>
+                        <button
+                          type="button"
+                          disabled={pending}
+                          aria-disabled={busy || undefined}
+                          onClick={() => {
+                            if (busy) return;
+                            setEdit({
+                              kind: "remove",
+                              id: project.projectId,
+                              name: project.alias || project.name,
+                              count: taskList(project).length,
+                            });
+                            setRecycle(false);
+                            setError(false);
+                          }}
+                        >
+                          移除项目
+                        </button>
+                      </Waits>
                     </div>
                   </details>
                 </div>
@@ -433,23 +432,26 @@ export function ProjectSidebar({
                             >
                               重命名任务
                             </button>
-                            <button
-                              type="button"
-                              disabled={locked}
-                              title={
-                                busy
-                                  ? "先停止当前任务，再移除任务"
-                                  : undefined
-                              }
-                              onClick={() =>
-                                update({
-                                  kind: "recycle-task",
-                                  sessionId: task.sessionId,
-                                })
+                            <Waits
+                              reason={
+                                busy ? "先停止当前任务，再移除任务" : null
                               }
                             >
-                              移除任务
-                            </button>
+                              <button
+                                type="button"
+                                disabled={pending}
+                                aria-disabled={busy || undefined}
+                                onClick={() => {
+                                  if (busy) return;
+                                  update({
+                                    kind: "recycle-task",
+                                    sessionId: task.sessionId,
+                                  });
+                                }}
+                              >
+                                移除任务
+                              </button>
+                            </Waits>
                           </div>
                         </details>
                       </div>
@@ -466,9 +468,6 @@ export function ProjectSidebar({
       })}
       {projects.filter((p) => !p.removed).length === 0 && (
         <p className="herta-nav-empty">打开项目或创建新任务以开始。</p>
-      )}
-      {busy && (
-        <p className="herta-nav-hint">停止当前任务后可移除记录。</p>
       )}
       {edit && (
         <form

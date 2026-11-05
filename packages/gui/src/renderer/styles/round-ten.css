@@ -19,14 +19,6 @@
       var(--herta-reader-width)
     );
 }
-.herta-r10 .herta-toolbar {
-  min-height: 54px;
-  padding: 8px 20px;
-}
-.herta-r10 .herta-toolbar button {
-  border-color: transparent;
-  background: transparent;
-}
 .herta-r10 .herta-content {
   padding-top: 28px;
   padding-bottom: 24px;
@@ -209,7 +201,7 @@
   }
   .herta-r10 .herta-reader-dock {
     position: fixed;
-    top: 46px;
+    top: var(--herta-topbar-height);
     bottom: 0;
     right: 0;
     z-index: 30;
@@ -221,12 +213,6 @@
 @media (max-width: 760px) {
   .herta-r10 {
     --herta-content-gutter: 16px;
-  }
-  .herta-r10 .herta-toolbar {
-    padding: 6px 12px;
-  }
-  .herta-r10 .herta-title > span:not(.herta-star) {
-    display: none;
   }
   .herta-r10 .herta-composer-controls .herta-model-status {
     max-width: 42%;

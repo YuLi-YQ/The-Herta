@@ -1,0 +1,254 @@
+/* R161 (F12): the shell. One top bar for both areas in place of the 64px title
+   row and the two 54px area toolbars, and one frame for the two sidebars: light
+   "new" actions, row actions that appear on hover or focus, long titles that
+   fade, Settings at the foot. Each rule here is the only home of what it sets;
+   the layers it replaced lost theirs. Selectors stay on one line (the style
+   guards look rules up by selector), and every reveal outranks its hide rule
+   by repeating the hide rule's container prefix (R160). Loaded after
+   round-ten.css (RoundThreeWorkbench.tsx). */
+:root {
+  --herta-topbar-height: 48px;
+}
+
+/* The bar: brand mark, the area's list toggle, the mode switch, then the
+   area's title, status and icon buttons. The window buttons are fixed over
+   its right end (reference-ux.css), so the bar leaves their 3 × 46px. */
+:root[data-appearance="observatory"] .herta-topbar {
+  grid-column: 1 / -1;
+  grid-row: 1;
+  display: flex;
+  align-items: center;
+  gap: var(--herta-space-2);
+  min-width: 0;
+  height: var(--herta-topbar-height);
+  padding: 0 calc(138px + var(--herta-space-2)) 0 var(--herta-space-3);
+  border-bottom: 1px solid var(--herta-border);
+  -webkit-app-region: drag;
+}
+:root[data-appearance="observatory"] .herta-topbar :is(button, [role="tab"], a, input, select) {
+  -webkit-app-region: no-drag;
+}
+:root[data-appearance="observatory"] .herta-topbar > .herta-star {
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: 20px;
+  font-size: var(--herta-font-16);
+}
+:root[data-appearance="observatory"] :is(.herta-topbar-lead, .herta-topbar-actions) {
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: var(--herta-space-1);
+}
+:root[data-appearance="observatory"] :is(.herta-topbar-lead, .herta-topbar-actions):empty {
+  display: none;
+}
+:root[data-appearance="observatory"] .herta-topbar-region {
+  display: flex;
+  flex: 1 1 auto;
+  align-items: center;
+  gap: var(--herta-space-2);
+  min-width: 0;
+  height: 100%;
+  margin-left: var(--herta-space-2);
+}
+:root[data-appearance="observatory"] .herta-topbar-title {
+  flex: 1 1 auto;
+  min-width: 0;
+  margin: 0;
+  overflow: hidden;
+  white-space: nowrap;
+  font: inherit;
+  font-size: var(--herta-font-14);
+  font-weight: 600;
+  line-height: 20px;
+  color: var(--herta-text);
+}
+:root[data-appearance="observatory"] .herta-topbar .herta-status {
+  flex: 0 1 auto;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+/* Icon buttons in the bar: the 28px target and 16px icon of R160. The list
+   toggles once took a 17px icon (icons.css); the bar keeps one size. */
+:root[data-appearance="observatory"] .herta-topbar-icon {
+  position: relative;
+  display: inline-grid;
+  flex: none;
+  place-items: center;
+  width: var(--herta-icon-button);
+  height: var(--herta-icon-button);
+  min-height: 0;
+  padding: 0;
+  border: 0;
+  border-radius: var(--herta-radius-xs);
+  background: transparent;
+  color: var(--herta-secondary);
+  font-size: var(--herta-icon-size);
+}
+:root[data-appearance="observatory"] .herta-topbar-icon:hover:not(:disabled) {
+  background: var(--herta-hover);
+  color: var(--herta-text);
+}
+:root[data-appearance="observatory"] .herta-topbar-icon .herta-icon {
+  width: 1em;
+  height: 1em;
+}
+/* Herta's memory: how many entries, without a word for it. It sits beside the
+   glyph's top corner, not over it (over it, the notebook read as a page). */
+:root[data-appearance="observatory"] .herta-topbar-badge {
+  position: absolute;
+  top: -1px;
+  right: -6px;
+  min-width: 14px;
+  height: 14px;
+  padding: 0 3px;
+  border-radius: var(--herta-radius-pill);
+  background: var(--herta-elevated);
+  box-shadow: 0 0 0 1.5px var(--herta-bg);
+  color: var(--herta-gold);
+  font-size: 10px;
+  font-weight: 600;
+  line-height: 14px;
+  text-align: center;
+  font-variant-numeric: tabular-nums;
+  pointer-events: none;
+}
+/* The window buttons span the bar's height. */
+.window-controls, .window-controls__btn {
+  height: var(--herta-topbar-height);
+}
+@media (max-width: 600px) {
+  :root[data-appearance="observatory"] .herta-topbar {
+    padding-left: var(--herta-space-2);
+    gap: var(--herta-space-1);
+  }
+  :root[data-appearance="observatory"] .herta-topbar > .herta-star {
+    display: none;
+  }
+  :root[data-appearance="observatory"] .herta-topbar-region {
+    margin-left: var(--herta-space-1);
+  }
+}
+
+/* Long titles fade out at their end instead of an ellipsis: the bar's title
+   and both lists' rows. Each box fills its row, so a short title never
+   reaches the fade. */
+:root[data-appearance="observatory"] :is(.herta-topbar-title, .herta-chat-row-title, .herta-nav-label, .herta-nav-task-title > span:last-child) {
+  text-overflow: clip;
+  -webkit-mask-image: linear-gradient(to right, #000 calc(100% - 24px), transparent);
+  mask-image: linear-gradient(to right, #000 calc(100% - 24px), transparent);
+}
+:root[data-appearance="observatory"] .herta-nav-task-title > span:last-child {
+  flex: 1 1 auto;
+  min-width: 0;
+}
+
+/* The two sidebars: one frame. */
+:root[data-appearance="observatory"] :is(.herta-sidebar, .herta-chat-history) {
+  padding: var(--herta-space-2) var(--herta-space-2) 0;
+  gap: 2px;
+}
+:root[data-appearance="observatory"] .herta-sidebar-action {
+  display: flex;
+  align-items: center;
+  width: 100%;
+  min-height: 34px;
+  padding: 0 10px;
+  border: 0;
+  border-radius: var(--herta-radius-xs);
+  background: transparent;
+  color: var(--herta-text);
+  font-size: var(--herta-font-13);
+  text-align: left;
+}
+:root[data-appearance="observatory"] .herta-sidebar-action:hover:not(:disabled) {
+  background: var(--herta-hover);
+}
+:root[data-appearance="observatory"] .herta-sidebar-action > .herta-icon {
+  font-size: var(--herta-icon-size);
+  color: var(--herta-secondary);
+}
+:root[data-appearance="observatory"] .herta-sidebar-action:disabled > .herta-icon {
+  opacity: 0.6;
+}
+/* Settings stays at the list's foot, above whatever scrolls under it. The
+   chat's recycle bin, when there is one, sits just above it. */
+:root[data-appearance="observatory"] .herta-sidebar-foot {
+  position: sticky;
+  bottom: 0;
+  z-index: 1;
+  margin: auto calc(-1 * var(--herta-space-2)) 0;
+  padding: 6px var(--herta-space-2) var(--herta-space-2);
+  border-top: 1px solid var(--herta-border);
+  background: var(--herta-sidebar);
+}
+:root[data-appearance="observatory"] .herta-chat-recycle + .herta-sidebar-foot {
+  margin-top: 0;
+}
+
+/* Row actions: hidden until the row is hovered, holds focus, or its menu is
+   open; always shown where nothing can hover. The chat row's ··· takes the
+   place of its time while shown. */
+:root[data-appearance="observatory"] .herta-chat-row > .herta-chat-row-more {
+  position: absolute;
+  top: 4px;
+  right: 4px;
+  width: var(--herta-icon-button);
+  min-height: 0;
+  height: var(--herta-icon-button);
+  padding: 0;
+  border-radius: var(--herta-radius-xs);
+  color: var(--herta-muted);
+  opacity: 0;
+}
+:root[data-appearance="observatory"] .herta-chat-row:is(:hover, :focus-within) > .herta-chat-row-more,
+:root[data-appearance="observatory"] .herta-chat-row > .herta-chat-row-more[aria-expanded="true"] {
+  opacity: 1;
+}
+:root[data-appearance="observatory"] .herta-chat-row .herta-chat-row-time {
+  min-width: var(--herta-icon-button);
+  text-align: right;
+}
+:root[data-appearance="observatory"] :is(.herta-nav-task, .herta-nav-project-row) > :is(.herta-nav-actions, .herta-nav-new) {
+  opacity: 0;
+}
+:root[data-appearance="observatory"] :is(.herta-nav-task, .herta-nav-project-row):is(:hover, :focus-within) > :is(.herta-nav-actions, .herta-nav-new),
+:root[data-appearance="observatory"] :is(.herta-nav-task, .herta-nav-project-row) > .herta-nav-actions[open] {
+  opacity: 1;
+}
+:root[data-appearance="observatory"] .herta-nav-project-row:is(:hover, :focus-within) > .herta-nav-new:disabled {
+  opacity: 0.5;
+}
+@media (hover: hover) {
+  :root[data-appearance="observatory"] .herta-chat-row:is(:hover, :focus-within, :has(> .herta-chat-row-more[aria-expanded="true"])) .herta-chat-row-time {
+    opacity: 0;
+  }
+}
+@media (hover: none) {
+  :root[data-appearance="observatory"] .herta-chat-history .herta-chat-row > .herta-chat-row-more {
+    position: static;
+    flex: 0 0 var(--herta-icon-button);
+    opacity: 1;
+  }
+  :root[data-appearance="observatory"] .herta-project-sidebar :is(.herta-nav-task, .herta-nav-project-row) > :is(.herta-nav-actions, .herta-nav-new) {
+    opacity: 1;
+  }
+}
+@media (prefers-reduced-motion: no-preference) {
+  :root[data-appearance="observatory"]:not([data-motion="off"]) :is(.herta-chat-row-more, .herta-chat-row-time, .herta-nav-actions, .herta-nav-new) {
+    transition: opacity 120ms var(--herta-ui-ease, ease-out);
+  }
+}
+
+/* A removal that waits for the running task keeps its menu row's width. */
+:root[data-appearance="observatory"] .herta-nav-menu > .tooltip-wrap {
+  display: flex;
+}
+:root[data-appearance="observatory"] .herta-project-sidebar .herta-nav-menu button[aria-disabled="true"] {
+  opacity: 0.5;
+  cursor: not-allowed;
+}

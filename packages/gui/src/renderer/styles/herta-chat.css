@@ -61,10 +61,6 @@
   border-right: 1px solid var(--herta-border);
   font-size: 13px;
 }
-.herta-chat-history > .herta-chat-new {
-  width: 100%;
-  text-align: left;
-}
 .herta-chat-group h2 {
   margin: 8px 7px 4px;
   font-size: 12px;
@@ -123,7 +119,6 @@
   flex: 1;
   min-width: 0;
   overflow: hidden;
-  text-overflow: ellipsis;
   white-space: nowrap;
 }
 .herta-chat-row-title > span {
@@ -134,18 +129,6 @@
   color: var(--herta-muted);
   font-size: 11px;
   font-variant-numeric: tabular-nums;
-}
-.herta-shell .herta-chat-history .herta-chat-row-more {
-  flex: 0 0 28px;
-  width: 28px;
-  padding: 0;
-  border-radius: 6px;
-  color: var(--herta-muted);
-  opacity: 0.45;
-}
-.herta-shell .herta-chat-history .herta-chat-row:is(:hover, :focus-within, .is-active) > .herta-chat-row-more,
-.herta-shell .herta-chat-history .herta-chat-row-more[aria-expanded="true"] {
-  opacity: 1;
 }
 .herta-chat-row-menu {
   position: absolute;
@@ -199,33 +182,7 @@
   min-width: 0;
   min-height: 0;
 }
-/* R46: one toolbar like the workbench's: the list toggle, the chat's name,
-   its live status and quiet actions, in place of two stacked header bars. */
-.herta-chat-toolbar {
-  display: flex;
-  align-items: center;
-  gap: 10px;
-  min-height: 54px;
-  padding: 8px 20px;
-  border-bottom: 1px solid var(--herta-border);
-}
-.herta-shell .herta-chat-toolbar button {
-  border-color: transparent;
-  background: transparent;
-}
-.herta-shell .herta-chat-toolbar button:hover:not(:disabled) {
-  background: var(--herta-hover);
-}
-.herta-chat-title {
-  margin: 0;
-  font: inherit;
-  flex: 1;
-  min-width: 0;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-  color: var(--herta-text);
-}
+/* The chat's toolbar is part of the shell's top bar since R161 (shell.css). */
 .herta-chat-status {
   flex-shrink: 0;
   color: var(--herta-gold);
@@ -380,20 +337,6 @@
   .herta-chat-panel textarea {
     min-height: 54px;
   }
-  .herta-chat-toolbar {
-    min-height: 44px;
-    padding: 4px 16px;
-  }
-}
-
-@media (max-width: 760px) {
-  .herta-title {
-    gap: 8px;
-    padding-left: 12px;
-  }
-  .herta-title .herta-version {
-    display: none;
-  }
 }
 
 .herta-chat-reasoning {
@@ -440,13 +383,13 @@
   flex: 1 1 240px;
   overflow-wrap: anywhere;
 }
-.herta-chat-memory small {
+:is(.herta-chat-memory, .herta-chat-storage) small {
   display: block;
   color: var(--herta-muted);
 }
 /* Storage groups: one ending in block-level small print otherwise touches the
-   next group's heading (R53). */
-.herta-chat-memory section + section {
+   next group's heading (R53). A Settings page since R161. */
+.herta-chat-storage section + section {
   margin-top: 16px;
 }
 .herta-chat-attachment pre {
@@ -494,12 +437,6 @@
   width: 100%;
   box-sizing: border-box;
   margin: 8px 0;
-}
-.herta-chat-panel .herta-chat-header-actions {
-  display: flex;
-  flex-direction: row;
-  gap: 8px;
-  align-items: center;
 }
 .herta-chat-controls .herta-chat-upload {
   position: relative;
