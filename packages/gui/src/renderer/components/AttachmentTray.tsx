@@ -1,6 +1,7 @@
 import { type ReactNode, useEffect, useId, useRef, useState } from "react";
 import "../styles/attachments.css";
 import { Icon } from "./Icon.js";
+import { Tooltip } from "./Tooltip/Tooltip.js";
 import { ImageLightbox } from "./Workspace/ImageLightbox.js";
 
 /** One attachment of a message, sent or still waiting in a composer (R78). */
@@ -226,24 +227,31 @@ function ModelUse({
   readonly onChange: (use: "stop" | "send") => void;
 }) {
   const action = use.stopped ? "恢复发给模型" : "不再发给模型";
+  // R162: one icon switch on the picture; what it does now and what a press
+  // would do are in its hint and its description, not in two lines of text.
   return (
     <>
       {use.status && (
-        <span className="herta-attachment-status" id={statusId}>
+        <span className="herta-attachment-status herta-sr-only" id={statusId}>
           {use.status}
         </span>
       )}
-      <button
-        type="button"
-        className="herta-attachment-use"
-        aria-label={`${action}：${name}`}
-        aria-describedby={use.status ? `${statusId} ${helpId}` : helpId}
-        title={help}
-        disabled={disabled}
-        onClick={() => onChange(use.stopped ? "send" : "stop")}
+      <Tooltip
+        label={use.status ? `${use.status} · 点按${action}` : action}
+        sub={help}
+        portal
       >
-        {action}
-      </button>
+        <button
+          type="button"
+          className="herta-attachment-use"
+          aria-label={`${action}：${name}`}
+          aria-describedby={use.status ? `${statusId} ${helpId}` : helpId}
+          disabled={disabled}
+          onClick={() => onChange(use.stopped ? "send" : "stop")}
+        >
+          <Icon name={use.stopped ? "eyeOff" : "eye"} />
+        </button>
+      </Tooltip>
     </>
   );
 }

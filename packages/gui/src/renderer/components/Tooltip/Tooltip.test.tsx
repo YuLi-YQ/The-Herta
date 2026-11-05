@@ -154,6 +154,30 @@ describe("Tooltip", () => {
       expect(document.querySelector(".tooltip--portal")).toBeNull();
     });
 
+    it("shows no pill while off, in either mode, and comes back when on again (R162)", () => {
+      const view = render(
+        <Tooltip label="Remove" portal off>
+          <button type="button">T</button>
+        </Tooltip>,
+      );
+      const btn = view.container.querySelector("button") as HTMLElement;
+      fireEvent.focus(btn);
+      expect(document.querySelector(".tooltip--portal")).toBeNull();
+      view.rerender(
+        <Tooltip label="Remove" portal>
+          <button type="button">T</button>
+        </Tooltip>,
+      );
+      fireEvent.focus(btn);
+      expect(document.querySelector(".tooltip--portal")).not.toBeNull();
+      view.rerender(
+        <Tooltip label="Remove" off>
+          <button type="button">T</button>
+        </Tooltip>,
+      );
+      expect(view.container.querySelector('[role="tooltip"]')).toBeNull();
+    });
+
     it("closes on scroll — a fixed pill must not float detached", () => {
       const { container } = render(
         <Tooltip label="Remove" portal>

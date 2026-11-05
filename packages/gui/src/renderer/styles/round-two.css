@@ -309,8 +309,14 @@ body,
 
 .herta-waiting { color: var(--herta-secondary); font-weight: normal; }
 
-.herta-search-toggle { white-space: nowrap; flex: 0 0 auto; padding: 6px 10px; border-radius: 8px; }
-.herta-search-toggle[aria-pressed="true"] { box-shadow: inset 0 0 0 1px currentColor; }
-.herta-search-results { margin: 12px 0; padding: 10px 14px; border: 1px solid #60526f; border-radius: 10px; min-width: 0; }
+/* R162: the composer's search switch is an icon tool (composer.css). The sources of an answer
+   are one closed line that says the outcome; opened, each search lists its links. The border
+   colour is the theme's, no longer a fixed purple that the light theme also got. */
+.herta-search-results { margin: 8px 0; min-width: 0; color: var(--herta-secondary); font-size: 13px; }
+.herta-search-results > summary { display: inline-flex; align-items: center; gap: 6px; max-width: 100%; padding: 3px 10px; border: 1px solid var(--herta-border); border-radius: 999px; cursor: pointer; list-style: none; }
+.herta-search-results > summary::-webkit-details-marker { display: none; }
+.herta-search-results > summary:hover, .herta-search-results[open] > summary { color: var(--herta-text); background: var(--herta-hover); }
+.herta-search-results.has-failure > summary { color: var(--herta-warning); }
+.herta-search-results > div { margin: 8px 0 0 6px; padding-left: 10px; border-left: 2px solid var(--herta-border); }
 .herta-search-results a { display: block; overflow-wrap: anywhere; color: inherit; text-decoration: underline; margin: 5px 0; }
-.herta-search-results p { overflow-wrap: anywhere; }
+.herta-search-results p { margin: 0; overflow-wrap: anywhere; }

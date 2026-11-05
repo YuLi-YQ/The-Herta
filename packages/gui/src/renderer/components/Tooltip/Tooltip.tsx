@@ -33,6 +33,9 @@ export interface TooltipProps {
    * buttons that have used it since 2026-06-13.
    */
   readonly portal?: boolean;
+  /** No pill at all while true: a popover trigger's hint stays out of the
+   *  way of the popover it opened, and of focus moving inside it (R162). */
+  readonly off?: boolean;
   readonly children: ReactNode;
 }
 
@@ -174,7 +177,7 @@ export function Tooltip(props: TooltipProps): JSX.Element {
       }
     >
       {props.children}
-      {props.portal !== true && (
+      {props.portal !== true && props.off !== true && (
         <span className="tooltip" role="tooltip">
           {props.label}
           {props.sub !== undefined && (
@@ -185,6 +188,7 @@ export function Tooltip(props: TooltipProps): JSX.Element {
       {props.portal === true &&
         fixedAt !== null &&
         !suppressed &&
+        props.off !== true &&
         createPortal(
           <span
             ref={pillRef}

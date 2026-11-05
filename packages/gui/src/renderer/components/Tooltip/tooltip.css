@@ -70,4 +70,7 @@
 .tooltip-sub {
   display: block;
   opacity: 0.72;
+  /* R162: a longer explanation wraps inside the pill's max-width instead of
+     running past its edge; the label line above stays on one line. */
+  white-space: normal;
 }

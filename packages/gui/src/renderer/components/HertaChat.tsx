@@ -71,9 +71,13 @@ const empty: HertaChatSnapshot = {
 };
 const draftKey = (id: string) => `the-herta.chat-draft.v2.${id}`;
 const modelKey = (id: string) => `the-herta.chat-model.v2.${id}`;
-/** One wording for the warning shown before sending and the failure after it (R72). */
+/** The failure a send reports when the model cannot see pictures (R72). */
 const IMAGE_UNSUPPORTED =
   "当前模型未通过识图检测，图片不会发出。可在“连接与模型”中点“测试识图”，或换用已通过的模型；也可移除附件、调整续聊范围，或在已发送的图片下选择“不再发给模型”。";
+/** R162: the same warning before sending, cut to the fact and the two usual ways out; the
+ *  failure above still lists every way once a send has been refused. */
+const IMAGE_UNSUPPORTED_SHORT =
+  "当前模型未通过识图检测，图片不会发出。可换用已通过的模型，或在“连接与模型”中测试识图。";
 /** What a chat says about the pending files it keeps on this computer (R101): why they are not,
  *  or may not be, kept — or that the files a restart brought back look already sent. */
 type PendingIssue = "unreadable" | "unavailable" | "not_saved" | "maybe_sent";
@@ -890,7 +894,6 @@ export function HertaChat({
   useEntrance(latest, "popover-up", Boolean(tail.away && active), visible);
   const toggleList = () => setListCollapsed((value) => !value);
   const [actionSlot, setActionSlot] = useState<HTMLDivElement | null>(null);
-  const contextCount = state.messages.length - state.contextStart;
   // The / menu and the 快捷操作 menu share what stops a command (R123).
   const composerState = {
     noTarget: !active,
@@ -1029,14 +1032,6 @@ export function HertaChat({
       <h1 className="herta-topbar-title herta-chat-title" title={active?.title}>
         {active?.title ?? "选择聊天或新建聊天"}
       </h1>
-      {state.busy && (
-        <small className="herta-chat-status">
-          <WaitingStatus
-            startedAt={state.messages.at(-1)?.at}
-            receiving={Boolean(state.messages.at(-1)?.text)}
-          />
-        </small>
-      )}
       <div className="herta-topbar-actions" ref={setActionSlot} />
     </>
   );
@@ -1152,17 +1147,19 @@ export function HertaChat({
                       {chatFailures[m.failure]}
                     </p>
                   )}
-                  {/* While streaming, the header's waiting status is the one visible
-                      indicator; the message keeps it for screen readers (R160). */}
-                  {m.status !== "complete" && (
-                    <small className={m.status === "streaming" ? "herta-sr-only" : undefined}>
-                      {m.status === "streaming"
-                        ? "正在回复…"
-                        : m.status === "cancelled"
-                          ? "已停止"
-                          : m.status === "interrupted"
-                            ? "上次回复已中断"
-                            : "回复未完成"}
+                  {/* R162: the one waiting line is in the reply being written, where its
+                      words will appear; the top bar only shows what needs a hand. */}
+                  {m.status === "streaming" ? (
+                    <small className="herta-waiting-line">
+                      <WaitingStatus startedAt={m.at} receiving={Boolean(m.text)} />
+                    </small>
+                  ) : m.status !== "complete" && (
+                    <small>
+                      {m.status === "cancelled"
+                        ? "已停止"
+                        : m.status === "interrupted"
+                          ? "上次回复已中断"
+                          : "回复未完成"}
                     </small>
                   )}
                   {!m.text && <MessageActions at={m.at} />}
@@ -1210,8 +1207,10 @@ export function HertaChat({
                 </button>
               </p>
             )}
-            {footerError !== IMAGE_UNSUPPORTED && (attachments.some(a => a.image) || state.messages.slice(state.contextStart).some(m => m.attachments?.some(a => (a.image || a.imageDeferred) && a.modelUse !== "stopped"))) && (
-              <p className="herta-chat-image-notice">{models.find(m => m.key === selected)?.images ? "图片将随当前续聊内容发送给所选模型。" : IMAGE_UNSUPPORTED}</p>
+            {/* R162: only the warning stays above the box; that pictures in the
+                range go with the conversation is said on each picture's switch. */}
+            {footerError !== IMAGE_UNSUPPORTED && !models.find(m => m.key === selected)?.images && (attachments.some(a => a.image) || state.messages.slice(state.contextStart).some(m => m.attachments?.some(a => (a.image || a.imageDeferred) && a.modelUse !== "stopped"))) && (
+              <p className="herta-chat-image-notice">{IMAGE_UNSUPPORTED_SHORT}</p>
             )}
             <div
               className={`herta-chat-composer${dragOver ? " is-dragover" : ""}`}
@@ -1234,7 +1233,7 @@ export function HertaChat({
               onBlur={slash.close}
               placeholder={
                 active
-                  ? "说点什么… Ctrl+Enter 发送，Enter 换行"
+                  ? "给黑塔发消息…"
                   : "先新建或恢复一个聊天"
               }
               disabled={!active || managing}
@@ -1259,10 +1258,13 @@ export function HertaChat({
             />
             <div className="herta-chat-controls">
               <PromptActionPicker onOpenOutputs={() => setPluginFilesOwner(state.activeId)} scope="chat" target={state.activeId ?? "new-chat"} draft={draft} draftRevision={draftVersion.current.revision} disabled={!visible || settingsOpen || busy || managing || !active} state={composerState} backend={backend} request={promptRequest} onInsert={(text, expectedRevision?: number) => { if (expectedRevision !== undefined && draftVersion.current.revision !== expectedRevision) return false; changeDraft(text); composer.current?.focus({ preventScroll: true }); return true; }} />
-              <label
-                className="herta-chat-upload"
-                title="附加文件：文本与代码、PDF、DOCX、PNG/JPEG，每条最多 4 个（也可粘贴截图或拖入文件）"
+              <Tooltip
+                label={importing ? "正在读取附件…" : "附加文件"}
+                sub="文本与代码、PDF、DOCX、PNG/JPEG，每条最多 4 个；也可粘贴截图或拖入文件"
+                placement="top"
+                portal
               >
+              <label className="herta-chat-upload herta-composer-tool">
                 <span aria-hidden="true">{importing ? "…" : <Icon name="attach" />}</span>
                 <input type="file" multiple aria-label="附加文件"
                   disabled={busy || !active || importing}
@@ -1274,8 +1276,10 @@ export function HertaChat({
                   }}
                 />
               </label>
+              </Tooltip>
               <SearchToggle supported={models.find(m => m.key === selected)?.search === true} enabled={webSearch} disabled={busy || !active} onChange={value => { setWebSearch(value); if (state.activeId) localStorage.setItem(`the-herta.chat-search.${state.activeId}`, String(value)); }} />
               <div className="herta-chat-send-group">
+              {active && <ChatContextPanel context={context} />}
               <ChatModelPicker
                 target={state.activeId}
                 shown={visible && !settingsOpen}
@@ -1327,7 +1331,7 @@ export function HertaChat({
                   type="button"
                   className="herta-chat-send"
                   aria-label="发送"
-                  title="发送 · Ctrl+Enter"
+                  title="发送 · Ctrl+Enter（Enter 换行）"
                   disabled={importing || busy || !draft.trim() || !selected || !active}
                   onClick={() => void send()}
                 >
@@ -1337,20 +1341,10 @@ export function HertaChat({
               </div>
             </div>
             </div>
-            {/* Under the box, like the workbench's metrics row: what the next
-                reply will read, and the control that changes it (R46). */}
-            <div className="herta-chat-meta">
-              {active && (
-                <ChatContextPanel context={context} />
-              )}
-              {active && (
-                <span className="herta-chat-meta-item">
-                  续聊 {contextCount} 条消息 · 约{" "}
-                  {state.contextCharacters.toLocaleString()} 字符
-                </span>
-              )}
-              {importing && <span role="status">正在读取附件…</span>}
-            </div>
+            {/* R162: nothing stays under the box. What the next reply reads opens
+                from 续聊范围 in the tool row; reading a file shows on its card and
+                the attach icon, and is announced here. */}
+            {importing && <span role="status" className="herta-sr-only">正在读取附件…</span>}
           </footer>
         </section>
       </div>

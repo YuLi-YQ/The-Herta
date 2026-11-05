@@ -69,3 +69,37 @@ it("does not let unsupported providers appear enabled", () => {
   fireEvent.click(button);
   expect(onChange).not.toHaveBeenCalled();
 });
+it("folds the sources into one closed line that says the outcome, failures included (R162)", () => {
+  const view = render(
+    <SearchResults
+      events={[
+        { type: "web-search", id: "a", status: "completed", query: "甲", sources: [{ url: "https://example.com/a", title: "A" }, { url: "https://example.com/b", title: "B" }] },
+        { type: "web-search", id: "b", status: "completed", query: "https://example.com/a", kind: "fetch", sources: [{ url: "https://example.com/a", title: "A" }] },
+      ]}
+    />,
+  );
+  const box = view.container.querySelector("details") as HTMLDetailsElement;
+  expect(box.open).toBe(false);
+  // Two distinct pages, however many times they were cited.
+  expect(box.querySelector("summary")).toHaveTextContent("联网来源 · 2");
+  view.rerender(
+    <SearchResults
+      events={[{ type: "web-search", id: "f", status: "failed", query: "价格", error: "search-unavailable" }]}
+    />,
+  );
+  expect(view.container.querySelector("summary")).toHaveTextContent("联网搜索失败，本次回答未使用联网结果");
+  expect(view.container.querySelector("details")).toHaveClass("has-failure");
+  view.rerender(
+    <SearchResults running events={[{ type: "web-search", id: "s", status: "searching", query: "进行中" }]} />,
+  );
+  expect(view.container.querySelector("summary")).toHaveTextContent("联网搜索中");
+});
+it("draws the search switch as an icon that is pressed only when on and supported (R162)", () => {
+  const view = render(<SearchToggle supported enabled={false} onChange={() => {}} />);
+  const button = screen.getByRole("button", { name: "允许联网搜索" });
+  expect(button).toHaveClass("herta-composer-tool");
+  expect(button.textContent).toBe("");
+  expect(button.getAttribute("aria-pressed")).toBe("false");
+  view.rerender(<SearchToggle supported enabled onChange={() => {}} />);
+  expect(screen.getByRole("button", { name: "允许联网搜索" }).getAttribute("aria-pressed")).toBe("true");
+});

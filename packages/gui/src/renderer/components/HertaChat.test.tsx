@@ -1742,3 +1742,42 @@ it("lists no feedback in a chat that cannot save (R125)", async () => {
   expect(within(menu).queryByText("反馈")).toBeNull();
   expect(screen.queryByRole("dialog", { name: "反馈" })).toBeNull();
 });
+it("keeps one row in the box and nothing under it; the reply being written carries the one waiting line (R162)", async () => {
+  mock.bridge.getHertaChat.mockResolvedValue({
+    ...snap("a", 0),
+    contextStart: 1,
+    contextCharacters: 1234,
+    messages: [
+      { id: "u1", role: "user", text: "早先", at: "2026-11-05T00:00:00Z", status: "complete" },
+      { id: "u2", role: "user", text: "你好", at: "2026-11-05T00:01:00Z", status: "complete" },
+      { id: "r2", role: "assistant", text: "", at: "2026-11-05T00:01:00Z", status: "streaming" },
+    ],
+    busy: true,
+  });
+  const { container } = render(<HertaChat onSettings={vi.fn()} />);
+  const box = await screen.findByRole("textbox", { name: "给黑塔的消息" });
+  expect(box).toHaveAttribute("placeholder", "给黑塔发消息…");
+  // The send hint keeps the shortcut the placeholder no longer carries.
+  expect(screen.getByRole("button", { name: "停止" })).toBeInTheDocument();
+  expect(container.querySelector(".herta-chat-meta")).toBeNull();
+  // 续聊范围 is an icon tool in the row, marked once adjusted; its popover says what is sent now.
+  const toggle = screen.getByText("续聊范围", { selector: ".herta-sr-only" }).closest("summary") as HTMLElement;
+  expect(toggle).toHaveClass("herta-composer-tool");
+  expect(toggle.closest(".herta-chat-controls")).not.toBeNull();
+  expect(toggle.querySelector(".herta-composer-dot")).not.toBeNull();
+  expect(screen.getByText("当前续聊 2 条消息 · 约 1,234 字符")).toBeInTheDocument();
+  // One waiting line, in the reply being written; none in the bar.
+  const waiting = container.querySelectorAll(".herta-waiting");
+  expect(waiting).toHaveLength(1);
+  expect(waiting[0]!.closest("article.herta-chat-message.is-assistant")).not.toBeNull();
+  // The fixture's time is long past, so the flavour has moved on; the wait is counted in seconds.
+  expect(waiting[0]!).toHaveTextContent(/ · \d+ 秒$/);
+});
+it("says only that the model cannot see pictures above the box, in short (R162)", async () => {
+  mock.bridge.getHertaChat.mockResolvedValue(sentWith([{ name: "a.png", image: { mimeType: "image/png", data: "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+jRZkAAAAASUVORK5CYII=" } }]));
+  const { container } = render(<HertaChat onSettings={vi.fn()} />);
+  await chatModelReady("m · Text provider");
+  const notice = container.querySelector(".herta-chat-image-notice");
+  expect(notice).toHaveTextContent("当前模型未通过识图检测，图片不会发出。可换用已通过的模型，或在“连接与模型”中测试识图。");
+  expect(screen.queryByText("图片将随当前续聊内容发送给所选模型。")).toBeNull();
+});

@@ -108,6 +108,36 @@ const SHAPES = {
       <path d="M13.5 3.5V8H18M9.5 12.5h5M12 10v5M9.5 17.5h5" />
     </>
   ),
+  /* R162: the composer's tool row and a sent picture's switch. */
+  /** Quick actions: a bolt. */
+  bolt: <path d="M13.5 3.5 6 13.5h5.5l-1 7 7.5-10H12.5l1-7Z" />,
+  /** What the next chat reply reads: stacked layers of the conversation. */
+  layers: (
+    <>
+      <path d="m12 4.5 8 4-8 4-8-4 8-4Z" />
+      <path d="m4 12.5 8 4 8-4M4 16.5l8 4 8-4" />
+    </>
+  ),
+  /** The workbench's usage figures, when no context share is known. */
+  gauge: (
+    <>
+      <path d="M4.5 16.5a7.5 7.5 0 1 1 15 0" />
+      <path d="m12 16.5 3.6-4.2" />
+    </>
+  ),
+  /** A sent picture the model sees with the conversation, and one it does not. */
+  eye: (
+    <>
+      <path d="M2.8 12S6.2 5.8 12 5.8 21.2 12 21.2 12 17.8 18.2 12 18.2 2.8 12 2.8 12Z" />
+      <circle cx="12" cy="12" r="2.8" />
+    </>
+  ),
+  eyeOff: (
+    <>
+      <path d="M9.6 6.2A9.6 9.6 0 0 1 12 5.8c5.8 0 9.2 6.2 9.2 6.2a16 16 0 0 1-2.4 3.1M6.4 7.8A15.6 15.6 0 0 0 2.8 12s3.4 6.2 9.2 6.2a9 9 0 0 0 4.4-1.1" />
+      <path d="m4 4 16 16" />
+    </>
+  ),
 } as const;
 
 export type IconName = keyof typeof SHAPES;

@@ -219,3 +219,14 @@
   color: var(--herta-muted);
   font-size: var(--herta-font-12);
 }
+/* R162: the one waiting line, in the reply being written (chat) or at the foot of the
+   workbench record. Flavour only while waiting; how long is in plain figures. */
+.herta-waiting-line {
+  display: block;
+  margin-top: var(--herta-space-2);
+  color: var(--herta-secondary);
+  font-size: var(--herta-font-13);
+}
+.herta-waiting-line .herta-waiting {
+  color: inherit;
+}

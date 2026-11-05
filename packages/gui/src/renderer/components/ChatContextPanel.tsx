@@ -6,7 +6,9 @@ import {
 import { useHertaBridge } from "../context/HertaBridgeContext.js";
 import { closeDetailsOnEscape } from "../lib/details-popover.js";
 import { playEntrance } from "../lib/gsap-motion.js";
+import { Icon } from "./Icon.js";
 import { formatStamp } from "./Sidebar/session-markdown.js";
+import { Tooltip } from "./Tooltip/Tooltip.js";
 
 export interface ContextModel {
   providerId: string;
@@ -310,13 +312,21 @@ export function ChatContextPanel({
   readonly context: ReturnType<typeof useChatContext>;
 }) {
   const entrance = useRef<ReturnType<typeof playEntrance>>(null);
+  const [open, setOpen] = useState(false);
   useEffect(
     () => () => {
       entrance.current?.revert();
     },
     [],
   );
+  // R162: an icon in the composer's tool row. What the next reply reads now is
+  // in its hint and at the top of the popover, no longer a line under the box.
+  const count = context.state.messages.length - context.state.contextStart;
+  const now = `续聊 ${count} 条消息 · 约 ${context.state.contextCharacters.toLocaleString()} 字符`;
+  const adjusted = context.state.contextStart > 0 || Boolean(context.state.contextNote);
+  const trim = context.state.contextCharacters >= 128000;
   return (
+    <Tooltip label="续聊范围" sub={now} placement="top" portal off={open}>
     <details
       className="herta-chat-context"
       ref={context.box}
@@ -325,6 +335,7 @@ export function ChatContextPanel({
         if (!event.currentTarget.open) context.cancel(false);
       }}
       onToggle={(event) => {
+        setOpen(event.currentTarget.open);
         entrance.current?.revert();
         entrance.current = null;
         if (!event.currentTarget.open) {
@@ -337,6 +348,7 @@ export function ChatContextPanel({
       }}
     >
       <summary
+        className="herta-composer-tool"
         onClick={(event) => {
           event.preventDefault();
           if (context.box.current?.open) {
@@ -345,13 +357,18 @@ export function ChatContextPanel({
           } else context.open();
         }}
       >
-        续聊范围
-        {context.state.contextStart > 0 || context.state.contextNote
-          ? " · 已调整"
-          : ""}
-        {context.state.contextCharacters >= 128000 ? " · 建议精简" : ""}
+        <Icon name="layers" />
+        <span className="herta-sr-only">续聊范围</span>
+        {adjusted && (
+          <>
+            <span className="herta-composer-dot" aria-hidden="true" />
+            <span className="herta-sr-only"> · 已调整</span>
+          </>
+        )}
+        {trim && <span className="herta-composer-flag">建议精简</span>}
       </summary>
       <div>
+        <p className="herta-chat-context-now">当前{now}</p>
         <p>
           更早的消息仍可阅读，但不再发送给模型。可请黑塔起草要点，检查、修改并应用后才用于续聊。
         </p>
@@ -446,5 +463,6 @@ export function ChatContextPanel({
         {context.characters > 128000 && <p>内容仍较长，请减少保留轮次。</p>}
       </div>
     </details>
+    </Tooltip>
   );
 }

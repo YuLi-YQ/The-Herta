@@ -29,6 +29,11 @@ const NAMES: IconName[] = [
   "settings",
   "memory",
   "review",
+  "bolt",
+  "layers",
+  "gauge",
+  "eye",
+  "eyeOff",
 ];
 
 describe("line icons (R75)", () => {

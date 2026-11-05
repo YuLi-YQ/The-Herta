@@ -182,11 +182,8 @@
   min-width: 0;
   min-height: 0;
 }
-/* The chat's toolbar is part of the shell's top bar since R161 (shell.css). */
-.herta-chat-status {
-  flex-shrink: 0;
-  color: var(--herta-gold);
-}
+/* The chat's toolbar is part of the shell's top bar since R161 (shell.css);
+   since R162 its waiting line is in the reply being written (messages.css). */
 .herta-chat-messages {
   flex: 1;
   min-height: 0;
@@ -397,14 +394,6 @@
   overflow: auto;
   white-space: pre-wrap;
 }
-.herta-chat-upload {
-  font-size: 12px;
-  cursor: pointer;
-}
-.herta-chat-upload input {
-  width: 170px;
-  font-size: 11px;
-}
 .herta-memory-proposal {
   border: 1px solid var(--herta-border);
   padding: 12px;
@@ -438,28 +427,10 @@
   box-sizing: border-box;
   margin: 8px 0;
 }
-.herta-chat-controls .herta-chat-upload {
-  position: relative;
-  display: inline-flex;
-  flex: 0 0 auto;
-  border: 1px solid var(--herta-border);
-  padding: 8px;
-  border-radius: 8px;
-}
-.herta-chat-controls .herta-chat-upload input {
-  position: absolute;
-  width: 1px;
-  height: 1px;
-  opacity: 0;
-  padding: 0;
-  margin: 0;
-}
-.herta-chat-upload:focus-within {
-  outline: 2px solid var(--herta-accent);
-}
+/* R162: the attach control, like every icon tool of the row, is styled in composer.css,
+   and so is the picture warning above the box. */
 
 .herta-chat-image { display:block; max-width:100%; max-height:320px; object-fit:contain; border-radius:8px; margin:8px 0; }
-.herta-chat-image-notice { margin:8px 0; color:var(--text-muted); font-size:12px; }
 
 /* R44: chat pictures open the shared viewer. */
 .herta-shell .herta-chat-panel button.herta-chat-image-button {
@@ -495,18 +466,8 @@
   margin: 8px 0;
 }
 
-/* R46: round composer controls like the workbench's: "+" to attach, ↑ to
-   send, ■ to stop; their names live in aria-label and the tooltip. */
-.herta-shell .herta-chat-controls .herta-chat-upload {
-  justify-content: center;
-  align-items: center;
-  width: 34px;
-  height: 34px;
-  padding: 0;
-  border-radius: 50%;
-  font-size: 20px;
-  line-height: 1;
-}
+/* R46: round send and stop like the workbench's; their names live in
+   aria-label and the hint. */
 .herta-shell .herta-chat-send-group > :is(.herta-chat-send, .herta-chat-stop) {
   width: 36px;
   height: 36px;
@@ -524,40 +485,5 @@
   opacity: 0.45;
   color: var(--herta-on-accent);
 }
-/* R46: under the box, like the workbench's metrics row: what the next reply
-   reads, with the 续聊范围 settings opening above as a popover. */
-.herta-chat-meta {
-  position: relative;
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  justify-content: center;
-  gap: 4px 16px;
-  margin-top: 6px;
-  color: var(--herta-muted);
-  font-size: 12px;
-}
-.herta-chat-meta .herta-chat-context {
-  margin: 0;
-}
-.herta-chat-meta .herta-chat-context > summary {
-  cursor: pointer;
-}
-.herta-chat-meta .herta-chat-context[open] > div {
-  position: absolute;
-  bottom: calc(100% + 8px);
-  left: 0;
-  right: 0;
-  z-index: 30;
-  width: min(560px, 100%);
-  max-height: min(60vh, 420px);
-  margin: 0 auto;
-  padding: 14px 16px;
-  overflow: auto;
-  border: 1px solid var(--herta-border);
-  border-radius: 12px;
-  background: var(--herta-panel);
-  box-shadow: 0 12px 32px #0005;
-  color: var(--herta-secondary);
-  text-align: left;
-}
+/* R162: nothing sits under the box any more; 续聊范围 opens from its icon in
+   the tool row (composer.css). */

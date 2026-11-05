@@ -2145,8 +2145,8 @@ describe("a sent picture can stop going to the models (F04, R116)", () => {
     const stop = within(await trayOf("看到了什么？")).getByRole("button", {
       name: "不再发给模型：shot.png",
     });
-    expect(stop).toHaveAttribute(
-      "title",
+    // R162: the switch is an icon; what it does is in its description (and hint).
+    expect(stop).toHaveAccessibleDescription(
       expect.stringContaining("预览与文件都保留"),
     );
     // One picture: no button for the whole message.
@@ -2427,4 +2427,39 @@ it("keeps both areas in one top bar and Settings at both lists' foot (R161)", as
   expect(screen.getByRole("button", { name: "聊天存储" })).toBeInTheDocument();
   fireEvent.click(screen.getByRole("button", { name: "关于" }));
   expect(await screen.findByText("版本 0.1.0")).toBeInTheDocument();
+});
+it("keeps the workbench composer to one row and the bar to what needs a hand (R162)", async () => {
+  const mock = createMockHertaBridge();
+  mock.bridge.getWorkbenchPermission = vi.fn(async () => ({ sessionId: "real-session-id", projectId: "project", mode: "workspace-edit" as const, revision: 3, source: "project" as const, projectMode: "workspace-edit" as const }));
+  let finish!: (value: { turnId: string }) => void;
+  mock.bridge.submitText = vi.fn(() => new Promise<{ turnId: string }>((resolve) => { finish = resolve; }));
+  render(<App bridge={mock.bridge} />);
+  act(() => mock.emitReset(snapshot()));
+  const draft = screen.getByLabelText("任务草稿 · 保存在本机");
+  expect(draft).toHaveAttribute("placeholder", "描述要处理的问题…");
+  // What 发送说明 said is the send button's hint now.
+  expect(screen.queryByText("发送说明")).toBeNull();
+  const send = screen.getByRole("button", { name: "发送" });
+  expect(send.getAttribute("title")).toContain("Ctrl+Enter");
+  expect(send.getAttribute("title")).toContain("配置按每轮冻结");
+  // Nothing under the box; the row reads in the order it is seen: search, then the permission in words.
+  expect(document.querySelector(".herta-composer > .herta-round-dashboard")).toBeNull();
+  const row = draft.closest(".herta-composer-box")!.querySelector<HTMLElement>(".herta-composer-controls")!;
+  const permission = await within(row).findByRole("combobox", { name: "权限档位" });
+  const search = within(row).getByRole("button", { name: "允许联网搜索" });
+  expect(search.compareDocumentPosition(permission) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+  expect(within(row).getByRole("button", { name: "添加文件" })).toHaveClass("herta-composer-tool");
+  expect(within(row).getByRole("button", { name: "快捷操作" })).toHaveClass("herta-composer-tool");
+  // A task that is ready says nothing in the bar.
+  const bar = document.querySelector<HTMLElement>(".herta-topbar")!;
+  expect(bar.querySelector(".herta-status")).toBeNull();
+  expect(bar).not.toHaveTextContent(/就绪|尚未创建任务|请求处理中/);
+  // While a turn runs, the one waiting line is at the record's foot, not in the bar.
+  fireEvent.change(draft, { target: { value: "看看这个" } });
+  fireEvent.click(send);
+  await waitFor(() => expect(mock.bridge.submitText).toHaveBeenCalled());
+  expect(document.querySelectorAll(".herta-waiting-line")).toHaveLength(1);
+  expect(document.querySelector(".herta-waiting-line")).toHaveTextContent("消息正在跨越银河");
+  expect(bar.querySelector(".herta-status")).toBeNull();
+  await act(async () => finish({ turnId: "t1" }));
 });

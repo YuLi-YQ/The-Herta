@@ -365,12 +365,8 @@
   .herta-r3 {
     --herta-content-gutter: 12px;
   }
-  .herta-r3 .herta-composer-controls {
-    align-items: stretch;
-  }
-  .herta-r3 .herta-composer-controls label {
-    flex: 1 1 100%;
-  }
+  /* R162: the row of icon tools fits one line here; the permission no longer
+     takes a line of its own (that rule predates the icon row). */
   .herta-r3 .herta-permission-select {
     max-width: 100%;
   }

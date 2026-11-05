@@ -1,5 +1,6 @@
 import { useEffect, useState } from "react";
 import { Icon } from "./Icon.js";
+import { Tooltip } from "./Tooltip/Tooltip.js";
 import {
   boundedSearchEvents,
   webSearchSupport,
@@ -46,9 +47,26 @@ export function SearchResults({
   const anyResults = items.some(
     (item) => item.status === "completed" && (item.sources?.length ?? 0) > 0,
   );
+  // R162: one closed line by default. What it says is the outcome, so a
+  // failure stays readable without opening it.
+  const sources = new Set(
+    items.flatMap((item) => (item.sources ?? []).map((source) => source.url)),
+  ).size;
+  const searching = running && items.some((item) => item.status === "searching");
+  const failed = items.some((item) => item.status === "failed");
+  const outcome = searching
+    ? "联网搜索中"
+    : failed && !anyResults
+      ? "联网搜索失败，本次回答未使用联网结果"
+      : `联网来源 · ${sources}${failed ? " · 部分失败" : ""}`;
   return (
-    <details className="herta-search-results" open>
-      <summary>联网搜索与来源</summary>
+    <details
+      className={`herta-search-results${failed ? " has-failure" : ""}`}
+    >
+      <summary>
+        <Icon name="globe" />
+        <span>{outcome}</span>
+      </summary>
       {items.map((item) => (
         <div
           key={item.id}
@@ -92,23 +110,30 @@ export function SearchToggle({
   disabled?: boolean;
   onChange: (value: boolean) => void;
 }) {
+  // R162: an icon switch; on is drawn pressed, and the hint says which.
+  const on = supported && enabled;
   return (
-    <button
-      type="button"
-      className="herta-search-toggle"
-      aria-label="允许联网搜索"
-      aria-pressed={supported && enabled}
-      disabled={disabled || !supported}
-      title={
+    <Tooltip
+      label={supported ? (on ? "联网搜索：开" : "联网搜索：关") : "联网搜索不可用"}
+      sub={
         supported
           ? "允许服务端搜索，可能产生额外用量；关闭不限制工作台命令联网。"
           : "当前连接或模型的服务端搜索尚未适配。"
       }
-      onClick={() => onChange(!enabled)}
+      placement="top"
+      portal
     >
-      <Icon name="globe" />
-      <span className="herta-icon-label">联网{supported && enabled ? " · 开" : ""}</span>
-    </button>
+      <button
+        type="button"
+        className="herta-search-toggle herta-composer-tool"
+        aria-label="允许联网搜索"
+        aria-pressed={on}
+        disabled={disabled || !supported}
+        onClick={() => onChange(!enabled)}
+      >
+        <Icon name="globe" />
+      </button>
+    </Tooltip>
   );
 }
 

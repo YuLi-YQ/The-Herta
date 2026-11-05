@@ -177,7 +177,7 @@ it("drafts excluded messages into an editable note, preserving it on close and o
   await screen.findByText("要点已起草，请检查、修改后再应用续聊范围。");
   expect(note()).toHaveValue("模型起草的要点");
   expect(mock.bridge.manageHertaChat).not.toHaveBeenCalled();
-  fireEvent.click(screen.getByText(/^续聊范围/));
+  fireEvent.click(screen.getByText("续聊范围", { selector: ".herta-sr-only" }));
   open();
   expect(note()).toHaveValue("模型起草的要点");
   fireEvent.click(screen.getByRole("button", { name: "应用续聊范围" }));
@@ -224,7 +224,7 @@ it.each([
     fireEvent.change(screen.getByRole("combobox", { name: "保留范围" }), {
       target: { value: "-1" },
     });
-  if (reason === "close") fireEvent.click(screen.getByText(/^续聊范围/));
+  if (reason === "close") fireEvent.click(screen.getByText("续聊范围", { selector: ".herta-sr-only" }));
   if (reason === "switch") {
     view.rerender(<Host state={snapshot("b")} />);
     view.rerender(<Host />);

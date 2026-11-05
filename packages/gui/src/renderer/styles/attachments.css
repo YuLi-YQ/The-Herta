@@ -199,23 +199,17 @@
   outline: 2px dashed var(--herta-control);
   outline-offset: -2px;
 }
-/* F04 (R116): a sent picture that can stop going to the models. What the latest request did
-   with it and the switch sit under the thumbnail, as wide as it; a stopped picture fades and its
-   frame turns dashed, but still opens. No transitions: the change is instant in every mode. */
+/* F04 (R116): a sent picture that can stop going to the models; a stopped picture fades and
+   its frame turns dashed, but still opens. No transitions: the change is instant in every mode.
+   R162: the switch is one icon on the thumbnail's corner (an eye, or a struck eye once
+   stopped), always shown; what it means is in its hint and its description. */
 .herta-attachment.has-model-use {
-  flex-direction: column;
-  align-items: stretch;
   width: 88px;
 }
-.herta-attachment-status {
-  font-size: 11px;
-  line-height: 1.35;
-  text-align: center;
-  color: var(--herta-secondary);
-  overflow-wrap: anywhere;
-}
-.herta-attachment.is-stopped .herta-attachment-status {
-  color: var(--herta-text);
+.herta-attachment.has-model-use > .tooltip-wrap {
+  position: absolute;
+  right: 4px;
+  bottom: 4px;
 }
 .herta-attachment.is-stopped .herta-attachment-thumb img {
   opacity: 0.45;
@@ -228,13 +222,21 @@
   border-color: var(--herta-control);
 }
 .herta-shell .herta-attachments button.herta-attachment-use {
-  min-height: 24px;
-  padding: 2px 4px;
-  border-radius: 8px;
-  background: transparent;
+  display: inline-grid;
+  place-items: center;
+  width: 24px;
+  height: 24px;
+  min-height: 0;
+  padding: 0;
+  border: 1px solid var(--herta-border);
+  border-radius: var(--herta-radius-xs);
+  background: var(--herta-panel);
   color: var(--herta-secondary);
-  font-size: 11px;
-  line-height: 1.3;
+  font-size: 14px;
+}
+.herta-shell .herta-attachments button.herta-attachment-use:hover:not(:disabled) {
+  background: var(--herta-hover);
+  color: var(--herta-text);
 }
 .herta-shell
   .herta-attachments

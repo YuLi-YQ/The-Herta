@@ -36,3 +36,15 @@ it("counts rounds and steps, marking a count that older history makes a lower bo
  expect(screen.getByText("用量 1,200 tok+")).toBeInTheDocument();
  expect(screen.getByText("上下文 50%")).toBeInTheDocument();
 });
+it("opens from one icon in the tool row, the ring when context is known, with what each figure means (R162)", () => {
+  const view = render(<RoundDashboard rounds={[round(0, 1)]} metrics={{totalTokens:10,cacheHitRate:null,outputTokensPerSecond:null,contextUsed:250,contextWindow:1000,partial:false}}/>);
+  const box = view.container.querySelector("details.herta-usage") as HTMLDetailsElement;
+  expect(box.open).toBe(false);
+  const trigger = box.querySelector("summary") as HTMLElement;
+  expect(trigger).toHaveAttribute("aria-label", "用量");
+  expect(trigger.querySelector(".herta-context-ring")).not.toBeNull();
+  expect(screen.getByText("当前任务所有角色和执行器请求的输入加输出；缓存 token 不重复计数。")).toBeInTheDocument();
+  view.rerender(<RoundDashboard rounds={[round(0, 1)]} metrics={null}/>);
+  expect(view.container.querySelector("summary .herta-context-ring")).toBeNull();
+  expect(view.container.querySelector('summary [data-icon="gauge"]')).not.toBeNull();
+});

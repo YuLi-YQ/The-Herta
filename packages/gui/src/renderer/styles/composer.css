@@ -1,0 +1,149 @@
+/* R162 (F12): the composer, the same in both areas. One tool row inside the
+   box: icon tools on the left (attach, quick actions, web search; the
+   workbench adds its permission, which keeps its words), then, at the row's
+   end, the chat's 续聊范围 or the workbench's 用量, the model and send. Nothing
+   stays under the box: what used to sit there opens from those two icons.
+   Loaded after shell.css; each rule here is the only one for its property. */
+
+/* Icon tools: a 32px target around a 17px line icon, no border, a light
+   ground on hover. A switch that is on is drawn pressed. */
+:root .herta-shell :is(.herta-composer-controls, .herta-chat-controls) .herta-composer-tool {
+  position: relative;
+  display: inline-grid;
+  flex: none;
+  grid-auto-flow: column;
+  gap: 4px;
+  place-items: center;
+  box-sizing: border-box;
+  width: 32px;
+  height: 32px;
+  min-height: 0;
+  margin: 0;
+  padding: 0;
+  border: 1px solid transparent;
+  border-radius: var(--herta-radius-sm);
+  background: transparent;
+  color: var(--herta-secondary);
+  font-size: 17px;
+  line-height: 1;
+  list-style: none;
+  cursor: pointer;
+}
+:root .herta-shell :is(.herta-composer-controls, .herta-chat-controls) .herta-composer-tool::-webkit-details-marker {
+  display: none;
+}
+:root .herta-shell :is(.herta-composer-controls, .herta-chat-controls) .herta-composer-tool .herta-icon {
+  width: 1em;
+  height: 1em;
+  margin: 0;
+  vertical-align: 0;
+}
+:root .herta-shell :is(.herta-composer-controls, .herta-chat-controls) .herta-composer-tool:hover:not(:disabled):not(:has(input:disabled)),
+:root .herta-shell :is(.herta-composer-controls, .herta-chat-controls) details[open] > .herta-composer-tool {
+  background: var(--herta-hover);
+  color: var(--herta-text);
+}
+:root .herta-shell :is(.herta-composer-controls, .herta-chat-controls) .herta-composer-tool[aria-pressed="true"] {
+  border-color: color-mix(in srgb, var(--herta-accent) 45%, transparent);
+  background: color-mix(in srgb, var(--herta-accent) 18%, transparent);
+  color: var(--herta-accent);
+}
+:root .herta-shell :is(.herta-composer-controls, .herta-chat-controls) .herta-composer-tool:is(:disabled, :has(input:disabled)) {
+  opacity: 0.45;
+  cursor: default;
+}
+:root .herta-shell :is(.herta-composer-controls, .herta-chat-controls) .herta-composer-tool:is(:focus-visible, :has(input:focus-visible)) {
+  outline: 2px solid var(--herta-focus);
+  outline-offset: 1px;
+}
+/* The chat's attach control is a label around a file input: the input stays
+   in the tab order but takes no room. */
+:root .herta-shell .herta-chat-controls .herta-composer-tool > input[type="file"] {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  margin: 0;
+  padding: 0;
+  opacity: 0;
+}
+
+/* With nothing under the box, the footer's own margin is the gap between the
+   box and the window's edge: 16px in both areas (it was 4px under a 24px row).
+   Same weight as the observatory footer rule, and loaded after it. */
+:root .herta-shell :is(.herta-composer, .herta-chat-conversation > footer) {
+  margin-bottom: var(--herta-space-4);
+}
+
+/* The row's end: 续聊范围 or 用量, the model, send. */
+:root .herta-shell :is(.herta-composer-send-group, .herta-chat-send-group) {
+  gap: 4px;
+}
+
+/* 续聊范围 says why it may need a look without opening: a dot once it has
+   been adjusted, and the words when the conversation should be trimmed. */
+:root .herta-shell .herta-chat-controls .herta-composer-tool:has(.herta-composer-flag) {
+  width: auto;
+  padding: 0 8px;
+}
+.herta-composer-dot {
+  position: absolute;
+  top: 5px;
+  right: 5px;
+  width: 6px;
+  height: 6px;
+  border-radius: var(--herta-radius-pill);
+  background: var(--herta-accent);
+}
+.herta-composer-flag {
+  color: var(--herta-warning);
+  font-size: var(--herta-font-12);
+  line-height: 1;
+  white-space: nowrap;
+}
+
+/* The two popovers open above the box, anchored to it rather than to their
+   28px trigger, so a narrow window never pushes them off its edge. */
+:root .herta-shell :is(.herta-composer-controls, .herta-chat-controls) .tooltip-wrap:has(> :is(.herta-usage, .herta-chat-context)),
+:root .herta-shell :is(.herta-composer-controls, .herta-chat-controls) :is(.herta-usage, .herta-chat-context) {
+  position: static;
+  margin: 0;
+}
+:root .herta-shell :is(.herta-composer-controls, .herta-chat-controls) :is(.herta-usage, .herta-chat-context)[open] > div {
+  position: absolute;
+  z-index: 30;
+  right: 12px;
+  bottom: calc(100% + 8px);
+  box-sizing: border-box;
+  width: min(360px, calc(100% - 24px));
+  max-height: min(60vh, 420px);
+  margin: 0;
+  padding: 14px 16px;
+  overflow: auto;
+  border: 1px solid var(--herta-border);
+  border-radius: var(--herta-radius-md);
+  background: var(--herta-panel);
+  box-shadow: var(--herta-ui-shadow, 0 12px 32px #0005);
+  color: var(--herta-secondary);
+  font-size: var(--herta-font-13);
+  line-height: 1.55;
+  text-align: left;
+  white-space: normal;
+}
+:root .herta-shell .herta-chat-controls .herta-chat-context[open] > div {
+  left: 12px;
+  width: min(560px, calc(100% - 24px));
+  margin: 0 auto;
+}
+/* What the next reply reads now, before the controls that change it. */
+:root .herta-shell .herta-chat-context .herta-chat-context-now {
+  margin: 0 0 8px;
+  color: var(--herta-text);
+}
+
+/* The one warning left above the box about pictures: the model cannot see
+   them. (It read an undefined --text-muted before R162.) */
+:root .herta-shell .herta-chat-image-notice {
+  margin: 8px 0;
+  color: var(--herta-warning);
+  font-size: var(--herta-font-12);
+}

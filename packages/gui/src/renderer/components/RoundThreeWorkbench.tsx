@@ -96,12 +96,14 @@ import { RecoveryFacts } from "./RecoveryFacts.js";
 import { DemoPanel } from "./RoundTwoWorkbench.js";
 import { SettingsModal } from "./Settings/SettingsModal.js";
 import { UserInputCard } from "./UserInputCard.js";
+import { WaitingStatus } from "./WaitingStatus.js";
 import { RoundResults } from "./RoundResults.js";
 import { RoundReader } from "./RoundReader.js";
 import { RoundDashboard } from "./RoundDashboard.js";
 import "../styles/round-three.css";
 import "../styles/round-ten.css";
 import "../styles/shell.css";
+import "../styles/composer.css";
 
 type Demo = "chat" | "approval" | "diff";
 function projectName(path: string): string {
@@ -478,6 +480,8 @@ export function RoundThreeWorkbench(): JSX.Element {
     "session",
   );
   const [reviewOpen, setReviewOpen] = useState(false);
+  // R162: the permission-scope menu's hint stays away while the menu is open.
+  const [optionsOpen, setOptionsOpen] = useState(false);
   const [collapsed, setCollapsed] = useResponsiveSidebar();
   const [sidebarWidth, setSidebarWidth] = useState(() =>
     Math.max(
@@ -1405,6 +1409,18 @@ export function RoundThreeWorkbench(): JSX.Element {
     session.overlay?.kind === "pending-command"
       ? session.overlay
       : null;
+  // R162: the top bar's status, only when something needs the user.
+  const attention = pendingInput
+    ? "等待你的回答"
+    : busy
+      ? overlay
+        ? "等待审批"
+        : null
+      : session.sessionId && (failure || error || session.turnFailed)
+        ? "需要处理"
+        : readiness && !readiness.ready
+          ? "待完成配置"
+          : null;
   // The card leads with the decision: risk, the reason in the UI language and
   // the command. The rule's English reason, raw codes and IDs stay readable
   // under 诊断信息 (R45; same localization tables as the approval panel).
@@ -1706,21 +1722,10 @@ export function RoundThreeWorkbench(): JSX.Element {
                       ?.lastUserText?.slice(0, 45) ||
                     (session.sessionId ? "未命名任务" : "新任务")}
               </h1>
-              <span className="herta-status">
-                {pendingInput
-                  ? "等待你的回答"
-                  : busy
-                    ? overlay
-                      ? "等待审批"
-                      : "请求处理中"
-                    : session.sessionId
-                      ? failure || error || session.turnFailed
-                        ? "需要处理"
-                        : readiness && !readiness.ready
-                          ? "待完成配置"
-                          : "就绪"
-                      : "尚未创建任务"}
-              </span>
+              {/* R162: the bar says only what needs a hand. Ready, no task yet and
+                  working are left out: the waiting line at the record's foot and
+                  the stop button already say a turn is running. */}
+              {attention && <span className="herta-status">{attention}</span>}
               <div className="herta-topbar-actions">
                 {demo && (
                   <button type="button" onClick={() => setDemo(null)}>
@@ -2183,6 +2188,17 @@ export function RoundThreeWorkbench(): JSX.Element {
                   <MessageContent text={session.streamingText} streaming />
                 </article>
               )}
+              {/* R162: the one waiting line, at the record's foot; the top bar no
+                  longer says "请求处理中". An approval or a question to answer is
+                  shown where it is asked, so the line steps aside for them. */}
+              {busy && !overlay && !pendingInput && (
+                <p className="herta-waiting-line">
+                  <WaitingStatus
+                    receiving={session.streamingText !== null}
+                    label={session.live.views.some((tool) => !tool.done) ? "工具执行中" : undefined}
+                  />
+                </p>
+              )}
               {session.live.views.length > 0 &&
                 !rounds.some((round) => round.activities.length > 0) && (
                   <details>
@@ -2507,7 +2523,7 @@ export function RoundThreeWorkbench(): JSX.Element {
                 setDraft(event.target.value);
                 slash.onChange(event.target.value, event.target.selectionStart);
               }}
-              placeholder="描述希望处理的问题… Ctrl+Enter 发送，Enter 换行"
+              placeholder="描述要处理的问题…"
               onKeyDown={(event) => {
                 if (slash.onKeyDown(event)) return;
                 if (
@@ -2548,11 +2564,16 @@ export function RoundThreeWorkbench(): JSX.Element {
                   return true;
                 }}
               />
+              <Tooltip
+                label="添加文件"
+                sub="随下一条消息发送；也可粘贴截图或拖入文件"
+                placement="top"
+                portal
+              >
               <button
                 type="button"
-                className="herta-attach"
+                className="herta-attach herta-composer-tool"
                 aria-label="添加文件"
-                title="添加文件：随下一条消息发送（也可粘贴截图或拖入文件）"
                 disabled={
                   !session.sessionId ||
                   busy ||
@@ -2571,8 +2592,12 @@ export function RoundThreeWorkbench(): JSX.Element {
               >
                 <Icon name="attach" />
               </button>
+              </Tooltip>
               {permission && (
                 <>
+                  {/* R162: in the order it is seen (search, then the permission
+                      and its scope); the row no longer reorders with CSS. */}
+                  <WorkbenchSearch readiness={readiness} sessionId={session.sessionId} busy={busy} refresh={refreshWorkbench} />
                   <label className="herta-permission-control">
                     <select
                       className="herta-permission-select"
@@ -2591,9 +2616,13 @@ export function RoundThreeWorkbench(): JSX.Element {
                       <option value="full-access">完全访问</option>
                     </select>
                   </label>
-                  <WorkbenchSearch readiness={readiness} sessionId={session.sessionId} busy={busy} refresh={refreshWorkbench} />
-                  <details className="herta-composer-options" onKeyDown={closeDetailsOnEscape}>
-                    <summary title="权限应用范围" aria-label="权限应用范围选项">
+                  <Tooltip label="权限应用范围" placement="top" portal off={optionsOpen}>
+                  <details
+                    className="herta-composer-options"
+                    onKeyDown={closeDetailsOnEscape}
+                    onToggle={(event) => setOptionsOpen(event.currentTarget.open)}
+                  >
+                    <summary className="herta-composer-tool" aria-label="权限应用范围选项">
                       <Icon name="more" />
                     </summary>
                     <label>
@@ -2613,19 +2642,15 @@ export function RoundThreeWorkbench(): JSX.Element {
                       </select>
                     </label>
                   </details>
+                  </Tooltip>
                 </>
               )}
-              <details className="herta-send-help">
-                <summary>发送说明</summary>
-                <p>
-                  {demo
-                    ? "演示视图不能发送；返回真实任务后继续。"
-                    : "Ctrl+Enter 发送 · 配置按每轮冻结 · 不自动重试"}
-                </p>
-              </details>
               {/* The model and the send action travel together at the row's
-                  end, so a narrow column never strands ↑ on its own line (R45). */}
+                  end, so a narrow column never strands ↑ on its own line (R45).
+                  R162: the usage figures open from the icon before the model;
+                  what 发送说明 said is in the send button's hint. */}
               <div className="herta-composer-send-group">
+              <RoundDashboard rounds={rounds} metrics={metrics} />
               <ComposerModelPicker
                 readiness={readiness}
                 sessionId={session.sessionId}
@@ -2634,7 +2659,16 @@ export function RoundThreeWorkbench(): JSX.Element {
                 manage={() => openSettings(true)}
               />
               {pendingInput ? (
-                <span role="status">等待你的回答</span>
+                // The question is answered on its card; the top bar says it waits.
+                <button
+                  type="button"
+                  className="herta-send-action"
+                  aria-label="发送"
+                  title="先回答上方的问题"
+                  disabled
+                >
+                  <Icon name="send" />
+                </button>
               ) : busy ? (
                 <button
                   className="herta-send-action"
@@ -2650,7 +2684,11 @@ export function RoundThreeWorkbench(): JSX.Element {
                   type="button"
                   className="herta-send-action"
                   aria-label="发送"
-                  title="发送 · Ctrl+Enter"
+                  title={
+                    demo
+                      ? "演示视图不能发送；返回真实任务后继续。"
+                      : "发送 · Ctrl+Enter（Enter 换行）· 配置按每轮冻结，不自动重试"
+                  }
                   disabled={demo !== null || operation || !draft.trim()}
                   onClick={() => void submit()}
                 >
@@ -2660,7 +2698,6 @@ export function RoundThreeWorkbench(): JSX.Element {
               </div>
             </div>
           </div>
-          <RoundDashboard rounds={rounds} metrics={metrics} />
         </footer>
       </main>
       {readerOpen && (
