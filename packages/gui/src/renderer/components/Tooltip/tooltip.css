@@ -1,0 +1,73 @@
+/* R160: the app's one hint pill (Tooltip.tsx). A hover waits for
+   --herta-hint-delay, keyboard focus shows it at once, and a pressed control
+   drops it until the pointer leaves (is-suppressed). It never fades: the
+   delay is a hint timer, not motion, so both motion switches leave it be. */
+.tooltip-wrap {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+}
+.tooltip {
+  position: absolute;
+  z-index: 60;
+  top: calc(100% + 6px);
+  left: 50%;
+  transform: translateX(-50%);
+  max-width: min(320px, calc(100vw - 32px));
+  padding: 4px 8px;
+  border: 1px solid var(--herta-tooltip-border, transparent);
+  border-radius: var(--herta-radius-xs, 6px);
+  background: var(--herta-tooltip-bg, #25222e);
+  color: var(--herta-tooltip-fg, #f0edf7);
+  box-shadow: var(--herta-ui-shadow, none);
+  font-size: var(--herta-font-12, 12px);
+  font-weight: 400;
+  line-height: 1.45;
+  white-space: nowrap;
+  text-align: left;
+  pointer-events: none;
+  opacity: 0;
+  visibility: hidden;
+  transition:
+    opacity 0s linear 0s,
+    visibility 0s linear 0s;
+}
+.tooltip-top > .tooltip {
+  top: auto;
+  bottom: calc(100% + 6px);
+}
+.tooltip-align-start > .tooltip {
+  left: 0;
+  transform: none;
+}
+.tooltip-align-end > .tooltip {
+  left: auto;
+  right: 0;
+  transform: none;
+}
+.tooltip-wrap:hover > .tooltip {
+  opacity: 1;
+  visibility: visible;
+  transition-delay: var(--herta-hint-delay, 400ms);
+}
+.tooltip-wrap:has(:focus-visible) > .tooltip {
+  opacity: 1;
+  visibility: visible;
+  transition-delay: 0s;
+}
+.tooltip-wrap.is-suppressed > .tooltip {
+  opacity: 0;
+  visibility: hidden;
+}
+/* Portaled to <body>: placed from the trigger's rect, shown by Tooltip.tsx. */
+.tooltip.tooltip--portal {
+  position: fixed;
+  z-index: 1000;
+  top: auto;
+  opacity: 1;
+  visibility: visible;
+}
+.tooltip-sub {
+  display: block;
+  opacity: 0.72;
+}

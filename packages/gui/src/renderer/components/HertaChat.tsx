@@ -19,8 +19,7 @@ import { useChatSpeech } from "../voice/useChatSpeech.js";
 import { useFollowOutput } from "../hooks/useFollowOutput.js";
 import { useResponsiveSidebar } from "../hooks/useResponsiveSidebar.js";
 import { WaitingStatus } from "./WaitingStatus.js";
-import { MessageContent } from "./MessageContent.js";
-import { MessageTime } from "./MessageTime.js";
+import { MessageActions, MessageContent, type MessageSpeech } from "./MessageContent.js";
 import { AttachmentTray, type TrayItem } from "./AttachmentTray.js";
 import { useSlashMenu } from "./SlashMenu.js";
 import {
@@ -229,16 +228,21 @@ export function HertaChat({
     speech.setChatOwner({ chatId: state.activeId, revision: state.revision, owns: !settingsOpen });
   }, [speech, state.activeId, state.revision, settingsOpen]);
   useLayoutEffect(() => () => { speech.setChatOwner({ chatId: null, revision: -1, owns: false }); }, [speech]);
-  const messageSpeech = (messageId: string) => {
+  // R160: reading is offered only once it is switched on in settings (a
+  // settings error still shows, disabled, so the failure stays visible).
+  // Progress and failures belong to the message being read; "朗读完成" lets
+  // its row hide again.
+  const messageSpeech = (messageId: string): MessageSpeech | undefined => {
     const own = speechView.owner?.kind === "message" && speechView.owner.chatId === state.activeId
       && speechView.owner.messageId === messageId && speechView.owner.sourceRevision === state.revision;
     const speaking = own && (speechView.phase === "preparing" || speechView.phase === "playing");
+    const failed = own && speechView.phase === "failed";
     const config = speechView.snapshot;
-    const unavailable = config?.settingsError ?? (!config ? "正在读取语音设置…" : !config.settings.enabled
-      ? "请先在设置的语音页启用手动朗读。" : !config.availability.available ? config.availability.message ?? "语音模型尚未就绪。" : "");
+    if (!speaking && !failed && !config?.settingsError && !config?.settings.enabled) return undefined;
+    const unavailable = config?.settingsError ?? (!config?.availability.available ? config?.availability.message ?? "语音模型尚未就绪。" : "");
     const label = speaking ? "停止朗读" : "朗读";
-    return { label, disabled: !speaking && (!!unavailable || !visible || settingsOpen), title: speaking ? "停止当前朗读" : unavailable || "手动朗读这条回复",
-      notice: own ? speechView.message : "", failed: own && speechView.phase === "failed",
+    return { label, speaking, disabled: !speaking && (!!unavailable || !visible || settingsOpen), title: speaking ? "停止当前朗读" : unavailable || "朗读这条回复",
+      notice: speaking || failed ? speechView.message : "", failed,
       onClick: () => { if (speaking) speech.stop("message"); else if (state.activeId) void speech.startMessage(state.activeId, messageId, state.revision); } };
   };
   const activeRef = useRef<string | null>(null);
@@ -1087,8 +1091,8 @@ export function HertaChat({
                   </p>
                 )}
                 <article className={`herta-chat-message is-${m.role}`}>
+                  {/* Read aloud, not drawn; time and copy live in the row under the message (R160). */}
                   <strong>{m.role === "assistant" ? "黑塔" : "你"}</strong>
-                  <MessageTime at={m.at} />
                   {m.attachments?.length ? (
                     <ChatMessageAttachments
                       attachments={m.attachments}
@@ -1130,6 +1134,7 @@ export function HertaChat({
                   {m.text && (
                     <MessageContent
                       text={m.text}
+                      at={m.at}
                       speech={m.role === "assistant" && m.status === "complete" && speech.supported ? messageSpeech(m.id) : undefined}
                       streaming={m.status === "streaming"}
                       onMemory={
@@ -1148,8 +1153,10 @@ export function HertaChat({
                       {chatFailures[m.failure]}
                     </p>
                   )}
+                  {/* While streaming, the header's waiting status is the one visible
+                      indicator; the message keeps it for screen readers (R160). */}
                   {m.status !== "complete" && (
-                    <small>
+                    <small className={m.status === "streaming" ? "herta-sr-only" : undefined}>
                       {m.status === "streaming"
                         ? "正在回复…"
                         : m.status === "cancelled"
@@ -1159,6 +1166,7 @@ export function HertaChat({
                             : "回复未完成"}
                     </small>
                   )}
+                  {!m.text && <MessageActions at={m.at} />}
                 </article>
               </div>
             ))}

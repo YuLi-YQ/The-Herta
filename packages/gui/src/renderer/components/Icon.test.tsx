@@ -16,6 +16,16 @@ const NAMES: IconName[] = [
   "close",
   "file",
   "spark",
+  "check",
+  "copy",
+  "speaker",
+  "save",
+  "chevronDown",
+  "chevronUp",
+  "chevronRight",
+  "arrowDown",
+  "folder",
+  "alert",
 ];
 
 describe("line icons (R75)", () => {

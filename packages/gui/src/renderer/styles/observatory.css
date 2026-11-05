@@ -53,7 +53,7 @@
 :root[data-appearance="observatory"][data-theme="light"] .settings-backdrop{background:rgb(26 22 33 / 30%)}
 :root[data-appearance="observatory"] .settings-nav-item:not(.is-active){background:transparent}
 :root[data-appearance="observatory"] .settings-nav-item:hover:not(.is-active){background:var(--herta-hover)}
-:root[data-appearance="observatory"] :is(.herta-message-time,.herta-chat-row-time,.herta-chat-message > small,.herta-chat-context small,.settings-nav-eyebrow){font-size:12px}
+:root[data-appearance="observatory"] :is(.herta-chat-row-time,.herta-chat-context small,.settings-nav-eyebrow){font-size:12px}
 :root[data-appearance="observatory"] .herta-chat-context[open] > div{box-sizing:border-box;box-shadow:var(--herta-ui-shadow)}
 :root[data-appearance="observatory"] .herta-appearance-choice{padding:16px;border:1px solid var(--herta-border);border-radius:14px;margin:0 0 20px;background:var(--herta-bg)}
 /* R56: the field's own top margin stacked on the card padding, so each card sat lower than it ended. */

@@ -1,0 +1,42 @@
+/* R160 (F12): the redesign's size scale. Colours stay the observatory values
+   (observatory.css); this file names sizes so new rules stop inventing their
+   own numbers, and gives the shared hint pill its surface. Each token is
+   defined here once; R165 moves the remaining layers onto it. */
+:root {
+  --herta-radius-xs: 6px;
+  --herta-radius-sm: 10px;
+  --herta-radius-md: 14px;
+  --herta-radius-lg: 18px;
+  --herta-radius-pill: 999px;
+  --herta-space-1: 4px;
+  --herta-space-2: 8px;
+  --herta-space-3: 12px;
+  --herta-space-4: 16px;
+  --herta-space-5: 24px;
+  --herta-space-6: 32px;
+  --herta-font-12: 12px;
+  --herta-font-13: 13px;
+  --herta-font-14: 14px;
+  --herta-font-15: 15px;
+  --herta-font-16: 16px;
+  --herta-font-20: 20px;
+  --herta-font-28: 28px;
+  /* Icon buttons: a 28px target around a 16px line icon, no border. */
+  --herta-icon-button: 28px;
+  --herta-icon-size: 16px;
+  /* Hover hints wait this long; keyboard focus shows them at once. */
+  --herta-hint-delay: 400ms;
+  --herta-mono: "Maple Mono", "Cascadia Code", Consolas, monospace;
+  /* Read by reference-ux.css but never defined before R160. */
+  --mono: var(--herta-mono);
+  /* The hint pill: a raised panel in the dark theme, ink on paper inverted
+     in the light one. Both reuse existing theme colours. */
+  --herta-tooltip-bg: var(--herta-elevated);
+  --herta-tooltip-fg: var(--herta-text);
+  --herta-tooltip-border: var(--herta-border);
+}
+:root[data-theme="light"] {
+  --herta-tooltip-bg: var(--herta-text);
+  --herta-tooltip-fg: var(--herta-bg);
+  --herta-tooltip-border: transparent;
+}

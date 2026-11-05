@@ -12,20 +12,5 @@
   }
 }
 
-/* Reading gets a quieter action row without hidden keyboard stops. Touch
-   surfaces, focused controls and copy/save feedback keep full visibility. */
-@media (hover: hover) and (pointer: fine) {
-  :root[data-appearance="observatory"] .message-content:not([data-streaming]) .message-content__actions {
-    opacity: 0.8;
-  }
-  :root[data-appearance="observatory"] .message-content:hover .message-content__actions,
-  :root[data-appearance="observatory"] .message-content .message-content__actions:focus-within,
-  :root[data-appearance="observatory"] .message-content .message-content__actions:has([role="status"]:not(:empty)) {
-    opacity: 1;
-  }
-}
-@media (prefers-reduced-motion: no-preference) {
-  :root[data-appearance="observatory"]:not([data-motion="off"]) .message-content__actions {
-    transition: opacity 120ms var(--herta-ui-ease, ease-out);
-  }
-}
+/* The action row under a message (hidden until hover or keyboard focus, never
+   a hidden tab stop) moved to messages.css in R160. */

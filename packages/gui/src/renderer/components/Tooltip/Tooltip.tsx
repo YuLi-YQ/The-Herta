@@ -1,5 +1,12 @@
-import { type ReactNode, useEffect, useRef, useState } from "react";
+import {
+  type ReactNode,
+  useEffect,
+  useLayoutEffect,
+  useRef,
+  useState,
+} from "react";
 import { createPortal } from "react-dom";
+import "./tooltip.css";
 
 export interface TooltipProps {
   readonly label: string;
@@ -35,6 +42,8 @@ const HOVER_DELAY_MS = 400;
 /** Below the trigger unless the viewport bottom is closer than this. */
 const FLIP_THRESHOLD_PX = 56;
 const GAP_PX = 6;
+/** A portal pill keeps this far from the window's side edges (R160). */
+const EDGE_PX = 8;
 
 export function Tooltip(props: TooltipProps): JSX.Element {
   const placement = props.placement ?? "bottom";
@@ -46,6 +55,7 @@ export function Tooltip(props: TooltipProps): JSX.Element {
   // immediately (before the click resolves); pointerleave re-arms it.
   const [suppressed, setSuppressed] = useState(false);
   const wrapRef = useRef<HTMLSpanElement>(null);
+  const pillRef = useRef<HTMLSpanElement>(null);
   const timer = useRef<number | null>(null);
   // Portal-only: the in-flow path is driven entirely by CSS :hover.
   const [fixedAt, setFixedAt] = useState<{
@@ -86,6 +96,22 @@ export function Tooltip(props: TooltipProps): JSX.Element {
       window.removeEventListener("scroll", close, { capture: true });
       window.removeEventListener("resize", close);
     };
+  }, [fixedAt]);
+
+  // A centred pill under a control near the window's edge (a user message's
+  // time sits at the right edge) would run off-screen. Its width is only
+  // known once drawn, so nudge it back inside before paint (R160).
+  useLayoutEffect(() => {
+    const pill = pillRef.current;
+    if (fixedAt === null || pill === null) return;
+    const r = pill.getBoundingClientRect();
+    const shift =
+      r.left < EDGE_PX
+        ? EDGE_PX - r.left
+        : r.right > window.innerWidth - EDGE_PX
+          ? window.innerWidth - EDGE_PX - r.right
+          : 0;
+    if (shift !== 0) pill.style.left = `${fixedAt.left + Math.round(shift)}px`;
   }, [fixedAt]);
 
   const openPortal = (): void => {
@@ -161,6 +187,7 @@ export function Tooltip(props: TooltipProps): JSX.Element {
         !suppressed &&
         createPortal(
           <span
+            ref={pillRef}
             className="tooltip tooltip--portal"
             role="tooltip"
             style={{

@@ -1,10 +1,13 @@
 /* biome-ignore-all lint/suspicious/noArrayIndexKey: Markdown source order is append-only while streaming; positional keys retain code DOM and selection across token updates. */
 import type { Token } from "marked";
 
-import { memo, type ReactNode, useMemo, useState } from "react";
+import { memo, type ReactNode, useEffect, useMemo, useState } from "react";
 import { useHertaBridge } from "../context/HertaBridgeContext.js";
 import { sanitizedFragment } from "./FileViewer/renderers/dom-html.js";
 import { highlightToHtml } from "./FileViewer/renderers/highlight.js";
+import { Icon } from "./Icon.js";
+import { MessageTime } from "./MessageTime.js";
+import { Tooltip } from "./Tooltip/Tooltip.js";
 import {
   CODE_PAGE_SIZE,
   codePage,
@@ -59,6 +62,27 @@ function highlightedCode(text: string, language: string): ReactNode {
   );
 }
 
+/** Feedback that clears itself (R160): a success after 1.5 s, a failure after
+ *  4 s. Before R160 "已复制原文" never cleared and kept its row lit for good. */
+interface Notice {
+  readonly text: string;
+  readonly failed: boolean;
+}
+const DONE_MS = 1500;
+const FAILED_MS = 4000;
+function useNotice(): readonly [Notice | null, (next: Notice) => void] {
+  const [notice, setNotice] = useState<Notice | null>(null);
+  useEffect(() => {
+    if (notice === null) return;
+    const timer = window.setTimeout(
+      () => setNotice(null),
+      notice.failed ? FAILED_MS : DONE_MS,
+    );
+    return () => window.clearTimeout(timer);
+  }, [notice]);
+  return [notice, setNotice];
+}
+
 function CodeBlock({
   text,
   language,
@@ -73,7 +97,7 @@ function CodeBlock({
   const { bridge } = useHertaBridge();
   const [open, setOpen] = useState(false);
   const [page, setPage] = useState(0);
-  const [notice, setNotice] = useState("");
+  const [notice, setNotice] = useNotice();
   const pages = Math.max(1, Math.ceil(text.length / CODE_PAGE_SIZE));
   const current = Math.min(page, pages - 1);
   const long = text.length > 2000 || text.split("\n", 26).length > 24;
@@ -84,71 +108,97 @@ function CodeBlock({
     () => (streaming ? shown : highlightedCode(shown, language)),
     [shown, language, streaming],
   );
+  const copied =
+    notice !== null && !notice.failed && notice.text === "已复制代码";
+  // Only the language shows at rest; the tools appear while the block is
+  // hovered or a tool has keyboard focus, and stay while feedback shows (R160).
   return (
-    <section className="message-code" aria-label="代码块">
+    <section
+      className="message-code"
+      aria-label="代码块"
+      data-pinned={notice !== null || undefined}
+    >
       <div className="message-code__toolbar">
-        <span>{language || "代码"}</span>
-        {downloadable && !streaming && bridge.saveChatFile && (
-          <button
-            type="button"
-            onClick={async () => {
-              const ext: Record<string, string> = {
-                markdown: "md",
-                python: "py",
-                javascript: "js",
-                typescript: "ts",
-                text: "txt",
-                plaintext: "txt",
-                powershell: "ps1",
-                bash: "sh",
-              };
-              const suffix =
-                ext[language] ??
-                (/^[a-z0-9]{1,10}$/.test(language) ? language : "txt");
-              try {
-                const r = await bridge.saveChatFile!(
-                  "Herta-document." + suffix,
-                  text,
+        <span className="message-code__lang">{language || "代码"}</span>
+        <span role="status" className="message-code__status">
+          {notice?.text ?? ""}
+        </span>
+        <span className="message-code__tools">
+          {downloadable && !streaming && bridge.saveChatFile && (
+            <Tooltip label="保存为文件" portal>
+              <button
+                type="button"
+                className="message-action"
+                aria-label="保存文件"
+                onClick={async () => {
+                  const ext: Record<string, string> = {
+                    markdown: "md",
+                    python: "py",
+                    javascript: "js",
+                    typescript: "ts",
+                    text: "txt",
+                    plaintext: "txt",
+                    powershell: "ps1",
+                    bash: "sh",
+                  };
+                  const suffix =
+                    ext[language] ??
+                    (/^[a-z0-9]{1,10}$/.test(language) ? language : "txt");
+                  try {
+                    const r = await bridge.saveChatFile!(
+                      "Herta-document." + suffix,
+                      text,
+                    );
+                    setNotice(
+                      r.saved
+                        ? { text: "文件已保存", failed: false }
+                        : r.failed
+                          ? { text: "保存失败", failed: true }
+                          : { text: "已取消", failed: false },
+                    );
+                  } catch {
+                    setNotice({ text: "保存失败", failed: true });
+                  }
+                }}
+              >
+                <Icon name="save" />
+              </button>
+            </Tooltip>
+          )}
+          <Tooltip label={long ? "复制全部代码" : "复制代码"} portal>
+            <button
+              type="button"
+              className="message-action"
+              aria-label="复制代码"
+              onClick={() => {
+                void navigator.clipboard.writeText(text).then(
+                  () => setNotice({ text: "已复制代码", failed: false }),
+                  () => setNotice({ text: "复制失败", failed: true }),
                 );
-                setNotice(
-                  r.saved ? "文件已保存" : r.failed ? "保存失败" : "已取消",
-                );
-              } catch {
-                setNotice("保存失败");
-              }
-            }}
-          >
-            保存文件
-          </button>
-        )}
-        <button
-          type="button"
-          onClick={() => {
-            void navigator.clipboard.writeText(text).then(
-              () => setNotice("已复制代码"),
-              () => setNotice("复制失败"),
-            );
-          }}
-        >
-          复制代码
-        </button>
-        {long && (
-          <button
-            type="button"
-            aria-expanded={open}
-            onClick={() => setOpen(!open)}
-          >
-            {open ? "折叠代码" : "展开代码"}
-          </button>
-        )}
-        <span role="status">{notice}</span>
+              }}
+            >
+              <Icon name={copied ? "check" : "copy"} />
+            </button>
+          </Tooltip>
+          {long && (
+            <Tooltip label={open ? "折叠代码" : "展开代码"} portal>
+              <button
+                type="button"
+                className="message-action"
+                aria-label={open ? "折叠代码" : "展开代码"}
+                aria-expanded={open}
+                onClick={() => setOpen(!open)}
+              >
+                <Icon name={open ? "chevronUp" : "chevronDown"} />
+              </button>
+            </Tooltip>
+          )}
+        </span>
       </div>
       <pre>
         <code>{code}</code>
       </pre>
-      {long && !open && (
-        <p className="message-code__note">代码已折叠 · 复制包含全部原文</p>
-      )}
+      {long && !open && <p className="message-code__note">已折叠</p>}
       {open && pages > 1 && (
         <fieldset className="message-code__pages">
           <legend>代码分页</legend>
@@ -175,6 +225,100 @@ function CodeBlock({
   );
 }
 
+/** Manual reading of one reply (R151). `disabled` keeps the control
+ *  reachable (aria-disabled) so its hint can say why it cannot read yet. */
+export interface MessageSpeech {
+  readonly label: string;
+  readonly speaking: boolean;
+  readonly disabled: boolean;
+  readonly title: string;
+  readonly notice: string;
+  readonly failed: boolean;
+  readonly onClick: () => void;
+}
+
+/**
+ * The row under a message (R160): read aloud, copy, time. Styles place it in
+ * the gap below the message without taking height, and show it while the
+ * message is hovered, a control in it has keyboard focus, on touch screens,
+ * or while it carries feedback (data-pinned). A message with no text gets a
+ * row with its time only.
+ */
+export function MessageActions({
+  text,
+  at,
+  speech,
+  alert,
+}: {
+  text?: string;
+  at?: string;
+  speech?: MessageSpeech;
+  /** A failure from the message body, such as a link that did not open. */
+  alert?: string;
+}) {
+  const [notice, setNotice] = useNotice();
+  const copied = notice !== null && !notice.failed;
+  // Reading progress pins the row; a reading failure is shown in the message
+  // body instead (MessageContent), where it cannot overlap the next message.
+  const progress = speech && !speech.failed ? speech.notice : "";
+  const failure = notice?.failed ? notice.text : (alert ?? "");
+  if (text === undefined && !speech && !(at && Number.isFinite(Date.parse(at))))
+    return null;
+  return (
+    <div
+      className="message-content__actions"
+      data-pinned={notice !== null || Boolean(progress || alert) || undefined}
+    >
+      {speech && (
+        <Tooltip label={speech.title} portal>
+          <button
+            type="button"
+            className="message-action"
+            aria-label={speech.label}
+            aria-disabled={speech.disabled || undefined}
+            onClick={() => {
+              if (!speech.disabled) speech.onClick();
+            }}
+          >
+            <Icon name={speech.speaking ? "stop" : "speaker"} />
+          </button>
+        </Tooltip>
+      )}
+      {text !== undefined && (
+        <Tooltip label={copied ? "已复制" : "复制"} portal>
+          <button
+            type="button"
+            className="message-action"
+            aria-label="复制原文"
+            onClick={() => {
+              void navigator.clipboard.writeText(text).then(
+                () => setNotice({ text: "已复制原文", failed: false }),
+                () => setNotice({ text: "复制失败", failed: true }),
+              );
+            }}
+          >
+            <Icon name={copied ? "check" : "copy"} />
+          </button>
+        </Tooltip>
+      )}
+      <MessageTime at={at} />
+      {progress && (
+        <span className="message-actions__note" role="status">
+          {progress}
+        </span>
+      )}
+      {failure && (
+        <span className="message-actions__note is-failed" aria-hidden="true">
+          {failure}
+        </span>
+      )}
+      <span role="status" className="message-actions__status">
+        {notice?.text ?? alert ?? ""}
+      </span>
+    </div>
+  );
+}
+
 export const MessageContent = memo(function MessageContent({
   text,
   streaming = false,
@@ -182,6 +326,7 @@ export const MessageContent = memo(function MessageContent({
   memoryItems,
   downloadable = false,
   speech,
+  at,
 }: {
   text: string;
   streaming?: boolean;
@@ -190,12 +335,13 @@ export const MessageContent = memo(function MessageContent({
   ) => Promise<string | null>;
   memoryItems?: { id: string; text: string }[];
   downloadable?: boolean;
-  speech?: { readonly label: string; readonly disabled: boolean; readonly title: string; readonly notice: string;
-    readonly failed: boolean; readonly onClick: () => void };
+  speech?: MessageSpeech;
+  /** The message's saved time, shown in its action row. */
+  at?: string;
 }) {
   const { bridge } = useHertaBridge();
   const tokens = useMemo(() => messageTokens(text), [text]);
-  const [notice, setNotice] = useState("");
+  const [linkNotice, setLinkNotice] = useNotice();
   function nodes(list: readonly Token[] | undefined): ReactNode {
     return list?.map((source, index) => {
       const token = source as unknown as ViewToken;
@@ -296,7 +442,9 @@ export const MessageContent = memo(function MessageContent({
                 event.preventDefault();
                 void bridge
                   .openExternal?.(href)
-                  .catch(() => setNotice("链接未能打开"));
+                  .catch(() =>
+                    setLinkNotice({ text: "链接未能打开", failed: true }),
+                  );
               }}
             >
               {inner}
@@ -317,41 +465,17 @@ export const MessageContent = memo(function MessageContent({
   return (
     <div className="message-content" data-streaming={streaming || undefined}>
       <div className="message-content__body">{nodes(tokens)}</div>
-      <div className="message-content__actions">
-        {speech && (
-          <>
-            <button type="button" className="message-speech-action" disabled={speech.disabled}
-              title={speech.title} aria-label={speech.label} onClick={speech.onClick}>{speech.label}</button>
-            {speech.notice && <span className="message-speech-notice" role={speech.failed ? "alert" : "status"}>{speech.notice}</span>}
-          </>
-        )}
-        <button
-          type="button"
-          className="message-copy-icon"
-          aria-label="复制原文"
-          title={notice || "复制原文"}
-          onClick={() => {
-            void navigator.clipboard.writeText(text).then(
-              () => setNotice("已复制原文"),
-              () => setNotice("复制失败"),
-            );
-          }}
-        >
-          <svg
-            width="16"
-            height="16"
-            viewBox="0 0 24 24"
-            fill="none"
-            stroke="currentColor"
-            strokeWidth="1.6"
-            aria-hidden="true"
-          >
-            <rect x="4" y="8" width="12" height="13" rx="2" />
-            <path d="M8 8V5a2 2 0 0 1 2-2h8a2 2 0 0 1 2 2v10a2 2 0 0 1-2 2h-2" />
-          </svg>
-        </button>
-        <span role="status">{notice}</span>
-      </div>
+      {speech?.failed && speech.notice ? (
+        <p className="message-speech-failure" role="alert">
+          {speech.notice}
+        </p>
+      ) : null}
+      <MessageActions
+        text={text}
+        at={at}
+        speech={speech}
+        alert={linkNotice?.text}
+      />
     </div>
   );
 });

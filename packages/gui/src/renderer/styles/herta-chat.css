@@ -262,24 +262,8 @@
   background: var(--herta-elevated);
   border-radius: 16px 16px 4px 16px;
 }
-/* The user's bubble reads like the workbench's (R73): its side already says
-   who wrote it, so 你 is kept for screen readers only. */
-.herta-chat-message.is-user > strong {
-  position: absolute;
-  width: 1px;
-  height: 1px;
-  overflow: hidden;
-  clip-path: inset(50%);
-  white-space: nowrap;
-}
-.herta-chat-message > strong {
-  font-size: 12px;
-  color: var(--herta-secondary);
-}
-.herta-chat-message > small {
-  display: block;
-  color: var(--herta-muted);
-}
+/* Names (kept for screen readers only, R73) and the status line under a
+   message are styled with the rest of the message in messages.css (R160). */
 .herta-chat-empty {
   margin: 8vh auto;
   text-align: center;

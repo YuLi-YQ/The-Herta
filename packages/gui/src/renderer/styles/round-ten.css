@@ -42,16 +42,8 @@
   padding: 10px 18px;
   border-radius: 16px 16px 4px 16px;
 }
-/* Hidden from sight, not from screen readers (R73): the bubble's side shows
-   who wrote it, the label still says it aloud. */
-.herta-r10 .herta-transcript > article.herta-user > strong {
-  position: absolute;
-  width: 1px;
-  height: 1px;
-  overflow: hidden;
-  clip-path: inset(50%);
-  white-space: nowrap;
-}
+/* Names are hidden from sight, not from screen readers (R73): messages.css
+   (R160) covers both the user's and Herta's rows in both conversations. */
 .herta-r10 .herta-composer {
   padding: 0;
   margin-bottom: 4px;
@@ -242,21 +234,6 @@
 }
 .herta-r10 .round-task-card > .round-note {
   margin: 12px 16px;
-}
-.herta-r10 .message-content__actions .message-copy-icon {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  min-height: 28px;
-  width: 28px;
-  padding: 4px;
-  border: 0;
-  background: transparent;
-  color: var(--herta-muted);
-}
-.herta-r10 .message-content__actions {
-  gap: 6px;
-  margin-top: 6px;
 }
 .herta-r10 .herta-composer textarea:focus-visible {
   outline: none;

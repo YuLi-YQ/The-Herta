@@ -90,7 +90,6 @@ import { runSessionExport } from "./Sidebar/session-markdown.js";
 import { attachmentImageUrl } from "../../shared/attachment-image.js";
 import type { StagedImageInfo } from "../ipc/bridge-types.js";
 import { MessageContent } from "./MessageContent.js";
-import { MessageTime } from "./MessageTime.js";
 import { ProjectSidebar } from "./ProjectSidebar.js";
 import { RecoveryFacts } from "./RecoveryFacts.js";
 import { DemoPanel } from "./RoundTwoWorkbench.js";
@@ -2068,7 +2067,11 @@ export function RoundThreeWorkbench(): JSX.Element {
                           ) && (
                             <article
                               className={
-                                block.kind === "user" ? "herta-user" : ""
+                                block.kind === "user"
+                                  ? "herta-user"
+                                  : block.kind === "herta"
+                                    ? "herta-reply"
+                                    : "herta-system"
                               }
                               data-entrance={
                                 block.kind === "user"
@@ -2076,6 +2079,8 @@ export function RoundThreeWorkbench(): JSX.Element {
                                   : undefined
                               }
                             >
+                              {/* 你 and 黑塔 are read aloud, not drawn; a system row keeps its
+                                  label in sight. Time and copy live in the row under the message (R160). */}
                               <strong>
                                 {block.kind === "user"
                                   ? "你"
@@ -2083,7 +2088,6 @@ export function RoundThreeWorkbench(): JSX.Element {
                                     ? "黑塔"
                                     : block.label}
                               </strong>
-                              <MessageTime at={block.at} />
                               {block.kind === "user" &&
                                 attached.rows.has(group.start - session.recordStart + index) && (
                                   <AttachmentTray
@@ -2099,6 +2103,7 @@ export function RoundThreeWorkbench(): JSX.Element {
                                       stepDisplayBody(block, recordT)
                                     : block.text
                                 }
+                                at={block.at}
                               />
                               {block.kind === "system" &&
                                 block.recoverySummary && (
@@ -2131,7 +2136,7 @@ export function RoundThreeWorkbench(): JSX.Element {
                 </p>
               )}
               {session.streamingText !== null && (
-                <article>
+                <article className="herta-reply">
                   <strong>黑塔 · 正在输出</strong>
                   <MessageContent text={session.streamingText} streaming />
                 </article>

@@ -85,9 +85,9 @@
 .message-code pre code {
   font: inherit;
 }
-.message-code__toolbar,
-.message-code__pages,
-.message-content__actions {
+/* The code toolbar, its icon tools and the action row under a message are
+   styled in styles/messages.css (R160); only the page controls stay here. */
+.message-code__pages {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
@@ -95,12 +95,7 @@
   padding: 6px 10px;
   font-size: 12px;
 }
-.message-code__toolbar > span:first-child {
-  margin-right: auto;
-  color: var(--herta-muted);
-}
-.message-code button,
-.message-content__actions button {
+.message-code__pages button {
   color: var(--herta-secondary);
   background: transparent;
   border: 1px solid var(--herta-control);
@@ -108,31 +103,23 @@
   padding: 3px 8px;
   cursor: pointer;
 }
-.message-code button:disabled {
+.message-code__pages button:disabled {
   opacity: 0.45;
   cursor: default;
 }
-/* The shell's generic button size (36px) inflated the code toolbar into a
-   tall band; these actions are meant to be compact (R44). */
-.herta-shell .message-code :is(.message-code__toolbar, .message-code__pages) button {
+/* The shell's generic button size (36px) inflated the page controls into a
+   tall band; these are meant to be compact (R44). */
+.herta-shell .message-code .message-code__pages button {
   min-height: 26px;
   padding: 2px 8px;
   border-radius: 6px;
   font-size: 12px;
 }
-.message-code button:focus-visible,
+.message-code__pages button:focus-visible,
 .message-content button:focus-visible,
 .message-content a:focus-visible {
   outline: 2px solid var(--herta-focus);
   outline-offset: 2px;
-}
-.message-code__note {
-  padding: 0 12px;
-  color: var(--herta-muted);
-  font-size: 12px;
-}
-.message-content__actions {
-  padding-left: 0;
 }
 .message-content__table {
   overflow-x: auto;
@@ -171,19 +158,3 @@
 .message-code .hljs-deletion {
   color: var(--herta-error);
 }
-.message-speech-action {
-  min-height: 30px;
-  padding: 3px 8px;
-  border: 1px solid var(--herta-border);
-  border-radius: 6px;
-  background: transparent;
-  color: var(--herta-text);
-  font: inherit;
-  font-size: 12px;
-  white-space: nowrap;
-  cursor: pointer;
-}
-.message-speech-action:disabled { color: var(--herta-secondary); cursor: default; }
-.message-speech-action:focus-visible { outline: 2px solid var(--herta-accent); outline-offset: 2px; }
-.message-speech-notice { font-size: 12px; color: var(--herta-secondary); }
-.message-speech-notice[role="alert"] { color: var(--herta-error); }

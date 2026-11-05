@@ -17,6 +17,8 @@ vi.mock("../context/HertaBridgeContext.js", () => ({
 }));
 vi.mock("./MessageContent.js", () => ({
   MessageContent: ({ text }: { text: string }) => <div>{text}</div>,
+  // A message without text gets only its time row (R160).
+  MessageActions: () => null,
 }));
 import { HertaChat } from "./HertaChat.js";
 import { memoryIdb } from "../test-utils/memory-idb.js";

@@ -56,6 +56,35 @@ const SHAPES = {
       stroke="none"
     />
   ),
+  /* R160: the message and code-block actions, and the shell's next rounds. */
+  copy: (
+    <>
+      <rect x="8.5" y="8.5" width="11" height="11" rx="2.5" />
+      <path d="M15.5 8.5V6A1.5 1.5 0 0 0 14 4.5H6A1.5 1.5 0 0 0 4.5 6v8A1.5 1.5 0 0 0 6 15.5h2.5" />
+    </>
+  ),
+  speaker: (
+    <>
+      <path d="M4.5 9.5h3l4.5-4v13l-4.5-4h-3a1 1 0 0 1-1-1v-3a1 1 0 0 1 1-1Z" />
+      <path d="M15.5 9.2a4 4 0 0 1 0 5.6M18.2 6.6a7.6 7.6 0 0 1 0 10.8" />
+    </>
+  ),
+  save: (
+    <path d="M12 4.5V15m-4.5-4.5L12 15l4.5-4.5M5 15.5V18a1.5 1.5 0 0 0 1.5 1.5h11A1.5 1.5 0 0 0 19 18v-2.5" />
+  ),
+  chevronDown: <path d="m6.5 9.5 5.5 5.5 5.5-5.5" />,
+  chevronUp: <path d="m6.5 14.5 5.5-5.5 5.5 5.5" />,
+  chevronRight: <path d="m9.5 6.5 5.5 5.5-5.5 5.5" />,
+  arrowDown: <path d="M12 5v14m-5.5-5.5L12 19l5.5-5.5" />,
+  folder: (
+    <path d="M3.5 7A1.5 1.5 0 0 1 5 5.5h4.2l2 2.5H19a1.5 1.5 0 0 1 1.5 1.5V18a1.5 1.5 0 0 1-1.5 1.5H5A1.5 1.5 0 0 1 3.5 18Z" />
+  ),
+  alert: (
+    <>
+      <circle cx="12" cy="12" r="8.5" />
+      <path d="M12 7.5v5.2M12 16.3v.2" />
+    </>
+  ),
 } as const;
 
 export type IconName = keyof typeof SHAPES;

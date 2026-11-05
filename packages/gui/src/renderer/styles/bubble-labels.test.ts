@@ -20,22 +20,35 @@ function rule(sheet: string, selector: string): string {
 }
 
 // The user's bubble shows no 你 in either surface; its side says who wrote
-// it. The label stays readable to screen readers in both (R73).
-describe("user bubble labels (R73)", () => {
-  for (const [sheet, selector] of [
-    ["herta-chat.css", ".herta-chat-message.is-user > strong"],
-    ["round-ten.css", ".herta-r10 .herta-transcript > article.herta-user > strong"],
-  ] as const) {
-    it(`hides ${selector} from sight only`, () => {
-      const body = rule(css(sheet), selector);
-      expect(body, selector).toContain("clip-path: inset(50%)");
-      expect(body).not.toMatch(/display:\s*none|visibility:\s*hidden/);
-    });
-  }
+// it. The label stays readable to screen readers in both (R73). Since R160
+// Herta's replies drop the visible 黑塔 too; a workbench system row keeps its
+// label (差分协处理器 and the like carry meaning). One rule in messages.css.
+describe("message name labels (R73, R160)", () => {
+  const NAMES =
+    ':root[data-appearance="observatory"] :is(.herta-transcript > article:is(.herta-user, .herta-reply), .herta-chat-message) > strong';
+
+  it("hides 你 and 黑塔 from sight only, in both conversation hosts", () => {
+    const sheet = css("messages.css");
+    const at = sheet.indexOf(`${NAMES},`);
+    expect(at, "name rule").toBeGreaterThanOrEqual(0);
+    const body = sheet.slice(sheet.indexOf("{", at), sheet.indexOf("}", at));
+    expect(body).toContain("clip-path: inset(50%)");
+    expect(body).not.toMatch(/display:\s*none|visibility:\s*hidden/);
+    // System rows are not in the hidden set.
+    expect(NAMES).not.toContain("herta-system");
+  });
+
+  it("leaves no older copy of the name rules in the layers it replaced", () => {
+    expect(css("herta-chat.css")).not.toContain(
+      ".herta-chat-message.is-user > strong",
+    );
+    expect(css("round-ten.css")).not.toContain("article.herta-user > strong");
+    expect(css("conversation.css")).not.toMatch(/> strong\s*\{/);
+  });
 
   it("shares the user's bubble treatment across both conversation hosts", () => {
     const body = rule(
-      css("conversation.css"),
+      css("messages.css"),
       ':root[data-appearance="observatory"] :is(.herta-transcript > article.herta-user, .herta-chat-message.is-user)',
     );
     expect(body).toContain(
