@@ -48,4 +48,38 @@ describe("WindowSettings appearance row (night-mode slice 2)", () => {
     fireEvent.click(screen.getByLabelText("Close to tray"));
     expect(mock.calls.setCloseToTray).toHaveLength(1);
   });
+
+  it("is one card of rows: no intro, each switch's sentence behind its '?' (R164)", () => {
+    // The mock bridge has no attention settings, so the two attention rows stay out.
+    setup();
+    const pane = document.body;
+    expect(pane.querySelector(".settings-intro, .herta-appearance-choice")).toBeNull();
+    expect(Array.from(pane.querySelectorAll(".settings-row-title")).map((t) => t.childNodes[0]?.textContent)).toEqual([
+      "界面主题", "界面动效", "Close to tray",
+    ]);
+    // The theme and motion selects are named by their row titles.
+    expect(screen.getByRole("combobox", { name: "界面主题" })).toBeInTheDocument();
+    expect(screen.getByRole("combobox", { name: "界面动效" })).toBeInTheDocument();
+    // Only motion keeps a visible line: what the system setting does to it.
+    expect(Array.from(pane.querySelectorAll(".settings-row-desc")).map((d) => d.textContent)).toEqual([
+      "系统开启“减少动态效果”时自动关闭。",
+    ]);
+    expect(screen.getByRole("button", { name: "说明：Close to tray" })).toHaveAccessibleDescription(/system tray/);
+    expect(screen.getAllByRole("button", { name: /^说明：/ })).toHaveLength(1);
+  });
+
+  it("gives the attention switches the same '?' rows when the bridge has them (R164)", () => {
+    renderWithLocale(
+      <HertaBridgeProvider bridge={createMockHertaBridge({ attentionResult: { notifications: true, keepAwake: false } }).bridge}>
+        <WindowSettings />
+      </HertaBridgeProvider>,
+    );
+    expect(Array.from(document.querySelectorAll(".settings-row-title")).map((t) => t.childNodes[0]?.textContent)).toEqual([
+      "界面主题", "界面动效", "Close to tray", "Notifications", "Keep awake during runs",
+    ]);
+    expect(screen.getAllByRole("button", { name: /^说明：/ }).map((b) => b.getAttribute("aria-label"))).toEqual([
+      "说明：Close to tray", "说明：Notifications", "说明：Keep awake during runs",
+    ]);
+    expect(document.querySelectorAll(".settings-row-desc")).toHaveLength(1);
+  });
 });

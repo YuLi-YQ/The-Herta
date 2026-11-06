@@ -56,8 +56,11 @@ function stamp(): void {
   // IPC away at launch, so the LAST RESOLVED theme doubles as the first-
   // paint hint (boot splash + opening canvas). Best-effort — a blocked
   // localStorage just means the old light-flash on dark launches.
+  // R164: the preference too, so a "system" choice re-resolves at the next
+  // launch from the OS of that moment instead of the last session's result.
   try {
     localStorage.setItem("herta-theme-resolved", r);
+    localStorage.setItem("herta-theme-pref", currentPref);
   } catch {
     /* storage unavailable — hint skipped */
   }
@@ -88,8 +91,9 @@ export function themePref(): ThemePref {
   return currentPref;
 }
 
-/** Boot: read the persisted preference and apply it. No stored preference
- *  (first launch, fakes, the website demo) → "system": follow the OS. */
+/** Boot: read the persisted preference and apply it. No answer (fakes, the
+ *  website demo, a failed read) → "dark", the desktop baseline; main writes
+ *  "dark" on a first launch too (index.ts), so the three agree (R164). */
 export async function initTheme(bridge: HertaBridge): Promise<void> {
   const pref = await bridge.getTheme?.().catch(() => undefined);
   applyThemePref(pref ?? "dark");

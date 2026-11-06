@@ -1,3 +1,5 @@
+import { existsSync, readFileSync } from "node:fs";
+import { resolve } from "node:path";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import type { HertaBridge } from "../ipc/bridge-types.js";
 import {
@@ -129,5 +131,67 @@ describe("theme controller", () => {
     expect(themePref()).toBe("dark");
     expect(document.documentElement.dataset.theme).toBe("dark");
     mm.restore();
+  });
+});
+
+/** The inline early stamp in index.html, run as the page would run it (R164). */
+function earlyStamp(): string {
+  for (const base of [".", "packages/gui"]) {
+    const file = resolve(process.cwd(), base, "src/renderer/index.html");
+    if (!existsSync(file)) continue;
+    const scripts = [...readFileSync(file, "utf8").matchAll(/<script>([\s\S]*?)<\/script>/g)].map((m) => m[1] ?? "");
+    const stamp = scripts.find((s) => s.includes("herta-theme-pref"));
+    if (stamp) return stamp;
+  }
+  throw new Error("early stamp not found");
+}
+
+describe("index.html early stamp (R164)", () => {
+  const run = (pref: string | null, hint: string | null, osDark: boolean): string | undefined => {
+    localStorage.clear();
+    if (pref !== null) localStorage.setItem("herta-theme-pref", pref);
+    if (hint !== null) localStorage.setItem("herta-theme-resolved", hint);
+    const mm = fakeMatchMedia(osDark);
+    delete document.documentElement.dataset.theme;
+    new Function(earlyStamp())();
+    mm.restore();
+    return document.documentElement.dataset.theme;
+  };
+  afterEach(() => localStorage.clear());
+
+  it.each([
+    ["first launch, a light OS: the dark baseline", null, null, false, "dark"],
+    ["跟随系统 and the OS turned light while closed", "system", "dark", false, "light"],
+    ["跟随系统 and the OS turned dark while closed", "system", "light", true, "dark"],
+    ["light, whatever the OS", "light", "light", true, "light"],
+    ["dark, whatever the OS", "dark", "dark", false, "dark"],
+    ["a record from before R164 (hint only)", null, "light", true, "light"],
+  ] as const)("%s", (_case, pref, hint, osDark, expected) => {
+    expect(run(pref, hint, osDark)).toBe(expected);
+  });
+
+  it("stamps dark when storage is unavailable", () => {
+    const get = vi.spyOn(Storage.prototype, "getItem").mockImplementation(() => {
+      throw new Error("blocked");
+    });
+    delete document.documentElement.dataset.theme;
+    new Function(earlyStamp())();
+    expect(document.documentElement.dataset.theme).toBe("dark");
+    get.mockRestore();
+  });
+
+  it("gets the preference from the controller, so both agree at the next launch", () => {
+    const mm = fakeMatchMedia(true);
+    applyThemePref("system");
+    expect(localStorage.getItem("herta-theme-pref")).toBe("system");
+    expect(localStorage.getItem("herta-theme-resolved")).toBe("dark");
+    mm.flip(false);
+    const resolvedNow = document.documentElement.dataset.theme;
+    delete document.documentElement.dataset.theme;
+    new Function(earlyStamp())();
+    expect(document.documentElement.dataset.theme).toBe(resolvedNow);
+    mm.restore();
+    applyThemePref("light");
+    expect(localStorage.getItem("herta-theme-pref")).toBe("light");
   });
 });

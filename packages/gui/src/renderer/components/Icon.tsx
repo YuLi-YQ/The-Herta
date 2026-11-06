@@ -145,6 +145,13 @@ const SHAPES = {
       <path d="M12 11v5.2M12 7.9v.1" />
     </>
   ),
+  /** A settings row's "?" explanation (R164). */
+  help: (
+    <>
+      <circle cx="12" cy="12" r="8.5" />
+      <path d="M9.7 9.7a2.4 2.4 0 1 1 3.3 2.2c-.6.3-1 .8-1 1.5v.3M12 16.4v.1" />
+    </>
+  ),
 } as const;
 
 export type IconName = keyof typeof SHAPES;

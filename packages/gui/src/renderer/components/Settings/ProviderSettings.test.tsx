@@ -416,7 +416,8 @@ describe("R132 stateful connection entry", () => {
     expect(screen.getByText("独立聊天在消息框选择模型。")).toBeInTheDocument();
     expect(screen.getByLabelText("用于对话和编程的模型")).toHaveValue("");
     expect(
-      screen.getByText(/“验证模型”会发送小型文本与工具测试请求/),
+      // R164: the one quota note covers 验证模型 and the editor's tests alike.
+      screen.getByText(/验证、测试和获取模型会发送小型请求，可能消耗少量额度/),
     ).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "设为全局默认" })).toBeDisabled();
     fireEvent.click(within(summary).getByRole("button", { name: "收起调整" }));
@@ -1078,5 +1079,48 @@ describe("F06 image review after a refused request (R110, deterministic UI, not 
     expect(await screen.findByText("识图检测通过：附加的图片会发给该模型。")).toBeInTheDocument();
     expect(row()).toHaveTextContent(/· 识图通过$/);
     expect(row().getAttribute("title")).not.toContain("识图待复核");
+  });
+});
+
+describe("R164 connections page", () => {
+  const quotaNotes = () => (document.body.textContent?.match(/可能消耗少量额度/g) ?? []).length;
+  it("folds each saved connection to one line that keeps its problems in words", async () => {
+    const verified = {
+      ...firstModel,
+      id: "verified-model",
+      capabilities: { ...firstModel.capabilities, tools: "supported" },
+      validation: { state: "tools-available", protocol: provider.protocol, providerRevision: 1 },
+    } as const;
+    const second: ProviderConfig = { ...provider, id: "p2", name: "第二个网关", baseURL: "https://second.example/v1", models: [verified, firstModel] };
+    setup({ ...populated, settings: { ...populated.settings, providers: [provider, second] } });
+    await screen.findByRole("button", { name: "编辑 第二个网关" });
+    const summaries = Array.from(document.querySelectorAll(".provider-list details > summary")).map((s) => s.textContent);
+    expect(summaries).toEqual([
+      "自建网关1 个模型 · 未验证",
+      "第二个网关未设置凭据 · 2 个模型：1 个工具可用，1 个未验证",
+    ]);
+    for (const fold of document.querySelectorAll(".provider-list details")) expect(fold).not.toHaveAttribute("open");
+    // The protocol, the URL and each model's state are one click away.
+    expect(screen.getByText(/OpenAI Chat Completions · https:\/\/gateway\.example\/prefix\/v1/, { selector: "small" })).toBeInTheDocument();
+  });
+  it("says the quota once: beside 验证模型, or in the editor while one is open", async () => {
+    setup(populated);
+    await screen.findByRole("button", { name: "编辑 自建网关" });
+    expect(quotaNotes()).toBe(1);
+    expect(screen.getByRole("button", { name: "验证模型（文本 + 工具）" })).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "编辑 自建网关" }));
+    expect(quotaNotes()).toBe(1);
+    expect(screen.getByRole("button", { name: "保存并验证" }).closest("form")).toHaveTextContent("可能消耗少量额度");
+  });
+  it("opens a saved connection's editor folded, and a new custom one unfolded", async () => {
+    setup(populated);
+    fireEvent.click(await screen.findByRole("button", { name: "编辑 自建网关" }));
+    const fold = (name: string) => screen.getByText(name, { selector: "summary" }).closest("details");
+    expect(fold("高级连接配置")).not.toHaveAttribute("open");
+    expect(fold("手动添加或管理模型")).not.toHaveAttribute("open");
+    fireEvent.click(screen.getByRole("button", { name: "丢弃并关闭编辑" }));
+    fireEvent.click(screen.getByRole("button", { name: "新增连接" }));
+    expect(fold("高级连接配置")).toHaveAttribute("open");
+    expect(fold("手动添加或管理模型")).toHaveAttribute("open");
   });
 });

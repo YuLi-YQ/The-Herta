@@ -107,26 +107,31 @@ export function WindowSettings(): JSX.Element {
 
   return (
     <>
-      <p className="settings-intro">{t("window.intro")}</p>
-      <section className="herta-appearance-choice" aria-label="界面动效设置">
-        <label className="provider-field">界面动效
-          <select value={motion} onChange={e => { try { setMotionPreference(e.target.value as MotionPreference); setFailed(false); } catch { setFailed(true); } }}>
+      {/* R164: one card of rows; the page title already says what this is,
+          so the intro sentence went, and each switch's sentence moved to its "?". */}
+      <SettingRow
+        title="界面主题"
+        controlId="settings-theme"
+        control={
+          <select id="settings-theme" value={theme} disabled={themeBusy || !bridge.setTheme} onChange={e => void changeTheme(e.target.value as ThemePref)}>
+            <option value="dark">深紫 · 星间书房</option><option value="light">浅色 · 白昼书房</option><option value="system">跟随系统</option>
+          </select>
+        }
+      />
+      <SettingRow
+        title="界面动效"
+        description="系统开启“减少动态效果”时自动关闭。"
+        controlId="settings-motion"
+        control={
+          <select id="settings-motion" value={motion} onChange={e => { try { setMotionPreference(e.target.value as MotionPreference); setFailed(false); } catch { setFailed(true); } }}>
             <option value="system">跟随系统 · 轻量动效</option>
             <option value="off">关闭动效</option>
           </select>
-        </label>
-        <small>系统开启“减少动态效果”时自动关闭。</small>
-      </section>
-      <section className="herta-appearance-choice" aria-label="界面主题设置">
-        <label className="provider-field">界面主题
-          <select value={theme} disabled={themeBusy || !bridge.setTheme} onChange={e => void changeTheme(e.target.value as ThemePref)}>
-            <option value="dark">深紫 · 星间书房</option><option value="light">浅色 · 白昼书房</option><option value="system">跟随系统</option>
-          </select>
-        </label>
-      </section>
+        }
+      />
       <SettingRow
         title={t(isMac ? "window.closeToTrayMac" : "window.closeToTray")}
-        description={t(
+        hint={t(
           isMac ? "window.closeToTrayDescMac" : "window.closeToTrayDesc",
         )}
         control={
@@ -143,7 +148,7 @@ export function WindowSettings(): JSX.Element {
         <>
           <SettingRow
             title={t("window.notifications")}
-            description={t("window.notificationsDesc")}
+            hint={t("window.notificationsDesc")}
             control={
               <Toggle
                 checked={attention.notifications}
@@ -154,7 +159,7 @@ export function WindowSettings(): JSX.Element {
           />
           <SettingRow
             title={t("window.keepAwake")}
-            description={t("window.keepAwakeDesc")}
+            hint={t("window.keepAwakeDesc")}
             control={
               <Toggle
                 checked={attention.keepAwake}

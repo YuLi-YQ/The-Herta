@@ -47,7 +47,6 @@ export const en = {
   "nav.group.general": "General",
   "nav.group.herta": "Herta",
   "nav.group.engine": "Engine",
-  "window.intro": "How the window looks and behaves.",
   "window.theme": "Appearance",
   "window.themeDesc": "Light or dark; System follows the operating system.",
   "theme.light": "Light",

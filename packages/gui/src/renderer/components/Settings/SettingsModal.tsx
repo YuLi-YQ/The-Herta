@@ -17,6 +17,8 @@ import { primeSettings } from "./settings-snapshot.js";
 import { WindowSettings } from "./WindowSettings.js";
 import { ChatSpeechSettings } from "./ChatSpeechSettings.js";
 import { ChatStorageSection } from "../ChatStorage.js";
+import { SettingRow } from "./SettingRow.js";
+import "../../styles/settings.css";
 
 import { playEntrance } from "../../lib/gsap-motion.js";
 import { useMotionPreference } from "../../lib/motion.js";
@@ -41,11 +43,29 @@ const SECTIONS = [
   // R161: the chat's storage usage and image cleanup, moved from the chat header.
   { key: "storage", label: "聊天存储" },
   { key: "plugins", label: "插件" },
-  { key: "workspace", label: "工作区" },
+  // R164: 工作区 had two sentences and no control. The permission one now
+  // sits in the composer's 权限应用范围 popover; the other only repeated the
+  // sidebar's 打开项目文件夹 button.
   { key: "shortcuts", label: "快捷键" },
   { key: "about", label: "关于" },
 ] as const;
 type Section = (typeof SECTIONS)[number]["key"];
+
+/** The 快捷键 table (R164): the group's heading, then keys and what they do. */
+const SHORTCUTS: readonly (readonly [string, readonly (readonly [string, string])[]])[] = [
+  ["两区通用", [
+    ["Ctrl+,", "打开设置"],
+    ["Escape", "关闭设置并返回"],
+    ["Ctrl+Enter", "发送"],
+    ["Enter", "换行"],
+  ]],
+  ["工作台", [
+    ["Ctrl+N", "新建任务"],
+    ["Ctrl+O", "打开项目文件夹"],
+    ["Ctrl+L", "聚焦输入框"],
+    ["Ctrl+Shift+E", "收起或展开导航"],
+  ]],
+];
 
 /**
  * The Settings modal: a frosted full-window backdrop + a centered card with a
@@ -327,46 +347,44 @@ export function SettingsModal({
           {section === "speech" && <ChatSpeechSettings active={open && !leaving} onControl={onControl} />}
           {section === "storage" && <ChatStorageSection />}
           {section === "plugins" && <PluginSettings />}
-          {section === "workspace" && (
-            <>
-              <p className="settings-intro">
-                项目从侧栏的“打开项目文件夹”选择。打开项目不会授予执行权限。
-              </p>
-              <p className="settings-note">
-                写入与执行按输入区的权限档位处理，需要审批时逐项询问。
-              </p>
-            </>
-          )}
           {section === "shortcuts" && (
             <>
-              <p className="settings-intro">
-                Ctrl+, 打开设置 · Escape 关闭设置并返回
-              </p>
-              <p>
-                Ctrl+Enter 发送 · Enter 换行（工作台与聊天相同）。中文输入法组字时，Enter
-                和 Escape 只作用于候选。
-              </p>
-              <p>
-                工作台：Ctrl+N 新建任务 · Ctrl+O 打开项目文件夹 · Ctrl+L
-                聚焦输入框 · Ctrl+Shift+E 收起或展开导航
-              </p>
+              <table className="settings-keys">
+                {SHORTCUTS.map(([group, keys]) => (
+                  <tbody key={group}>
+                    <tr>
+                      <th scope="colgroup" colSpan={2}>{group}</th>
+                    </tr>
+                    {keys.map(([key, action]) => (
+                      <tr key={key}>
+                        <th scope="row"><kbd>{key}</kbd></th>
+                        <td>{action}</td>
+                      </tr>
+                    ))}
+                  </tbody>
+                ))}
+              </table>
               <p className="settings-note">
-                模型和执行权限可在输入区调整。
+                中文输入法组字时，Enter 和 Escape 只作用于候选。
               </p>
             </>
           )}
           {section === "about" && (
             <>
-              <p className="settings-intro">
-                The Herta · 个人二次创作桌面编程助手
-              </p>
-              {appVersion && <p>版本 {appVersion}</p>}
-              <p>
-                工作台连接你配置的模型服务，在权限档位与审批下执行工具，并保留过程记录与文件差分；与黑塔聊天是独立的对话空间，有自己的历史、附件与记忆。
-              </p>
-              <p className="settings-note">
-                数据保存在本机的 HertaAtelier 目录。欢迎页插画为二次创作素材。
-              </p>
+              <SettingRow
+                title="The Herta"
+                description="个人二次创作桌面编程助手"
+                hint="工作台连接你配置的模型服务，在权限档位与审批下执行工具，并保留过程记录与文件差分；与黑塔聊天是独立的对话空间，有自己的历史、附件与记忆。"
+                control={appVersion ? <span className="settings-value">版本 {appVersion}</span> : null}
+              />
+              <SettingRow
+                title="数据位置"
+                control={<span className="settings-value">本机的 HertaAtelier 目录</span>}
+              />
+              <SettingRow
+                title="欢迎页插画"
+                control={<span className="settings-value">二次创作素材</span>}
+              />
             </>
           )}
         </div>

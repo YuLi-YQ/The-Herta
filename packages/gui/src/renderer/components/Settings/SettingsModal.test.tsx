@@ -25,9 +25,10 @@ describe("The Herta settings navigation", () => {
     const dialog = screen.getByRole("dialog");
     expect(dialog).toHaveAccessibleName("The Herta 设置");
     expect(document.activeElement).toBe(dialog);
-    for (const name of ["连接与模型", "外观", "聊天存储", "插件", "工作区", "快捷键", "关于"])
+    for (const name of ["连接与模型", "外观", "聊天存储", "插件", "快捷键", "关于"])
       expect(screen.getByRole("button", { name })).toBeInTheDocument();
-    for (const name of ["DeepSeek", "Coprocessor", "Voice", "Dream", "Update"])
+    // R164: 工作区 had no control; its permission sentence is in the composer.
+    for (const name of ["工作区", "DeepSeek", "Coprocessor", "Voice", "Dream", "Update"])
       expect(screen.queryByRole("button", { name })).toBeNull();
     await screen.findByText(/还没有连接/);
   });
@@ -144,6 +145,42 @@ it("has the chat's storage page and shows the version on About (R161)", async ()
   expect(bridge.manageHertaChat).toHaveBeenCalledWith({ type: "storage" });
   fireEvent.click(screen.getByRole("button", { name: "关于" }));
   expect(await screen.findByText("版本 0.8.10")).toBeInTheDocument();
+});
+
+it("lists the shortcuts as a table and keeps About to rows (R164)", async () => {
+  renderWithLocale(
+    <HertaBridgeProvider bridge={createMockHertaBridge().bridge}>
+      <SettingsModal open onClose={vi.fn()} appVersion="0.8.10" />
+    </HertaBridgeProvider>,
+  );
+  await screen.findByText(/还没有连接/);
+  fireEvent.click(screen.getByRole("button", { name: "快捷键" }));
+  const table = await screen.findByRole("table");
+  const rows = Array.from(table.querySelectorAll("tr")).map((row) =>
+    Array.from(row.children).map((cell) => cell.textContent),
+  );
+  expect(rows).toEqual([
+    ["两区通用"],
+    ["Ctrl+,", "打开设置"],
+    ["Escape", "关闭设置并返回"],
+    ["Ctrl+Enter", "发送"],
+    ["Enter", "换行"],
+    ["工作台"],
+    ["Ctrl+N", "新建任务"],
+    ["Ctrl+O", "打开项目文件夹"],
+    ["Ctrl+L", "聚焦输入框"],
+    ["Ctrl+Shift+E", "收起或展开导航"],
+  ]);
+  expect(screen.getByRole("rowheader", { name: "Ctrl+Shift+E" })).toBeInTheDocument();
+  expect(screen.getByText(/中文输入法组字时/)).toBeInTheDocument();
+  fireEvent.click(screen.getByRole("button", { name: "关于" }));
+  expect(await screen.findByText("版本 0.8.10")).toBeInTheDocument();
+  expect(screen.getByText("个人二次创作桌面编程助手")).toBeInTheDocument();
+  expect(screen.getByText("本机的 HertaAtelier 目录")).toBeInTheDocument();
+  expect(screen.getByText("二次创作素材")).toBeInTheDocument();
+  // The longer description is the first row's "?", not a paragraph.
+  expect(screen.getByRole("button", { name: "说明：The Herta" })).toHaveAccessibleDescription(/与黑塔聊天是独立的对话空间/);
+  expect(document.querySelectorAll(".settings-content > p")).toHaveLength(0);
 });
 
 it("fades the pane in when a section is picked, but not on opening (R73)", async () => {

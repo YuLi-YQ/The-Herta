@@ -55,31 +55,37 @@ export function ChatSpeechSettings({ active = true, onControl }: {
   const canPreview = !!snapshot?.settings.enabled && snapshot.availability.available && !snapshot.settingsError && !dirty && !saving;
   return (
     <form className="chat-speech-settings" onSubmit={event => { event.preventDefault(); void save(); }}>
-      <p className="settings-intro">手动朗读独立聊天中已完成的回复。文字照常显示，只有点击“朗读”才会出声。</p>
-      <SettingRow title="启用手动朗读" description="默认关闭。启用后，黑塔回复下方提供朗读与停止按钮。"
-        control={<Toggle ariaLabel="启用手动朗读" checked={draft.enabled} disabled={disabled || !voices.length}
-          onChange={enabled => edit({ enabled, voiceId: draft.voiceId || voices[0]?.id || "" })} />} />
+      {/* R164: one card of rows; the intro moved to the switch's "?". Why
+          the voice cannot play yet stays above the rows, in words. */}
       {unavailable && <p className="settings-note" role="status">{unavailable}</p>}
       {!client.supported && <p role="status">当前应用尚未提供聊天朗读，请更新后再试。</p>}
-      <div className="chat-speech-fields">
-        <label htmlFor="chat-speech-voice">音色</label>
+      <SettingRow title="启用手动朗读" description="黑塔回复下方提供朗读与停止按钮。"
+        hint="手动朗读独立聊天中已完成的回复。文字照常显示，只有点击“朗读”才会出声。默认关闭。"
+        control={<Toggle ariaLabel="启用手动朗读" checked={draft.enabled} disabled={disabled || !voices.length}
+          onChange={enabled => edit({ enabled, voiceId: draft.voiceId || voices[0]?.id || "" })} />} />
+      <SettingRow title="音色" controlId="chat-speech-voice" control={
         <select id="chat-speech-voice" value={knownVoice ? draft.voiceId : ""} disabled={disabled || !voices.length}
           onChange={event => edit({ voiceId: event.target.value })}>
           <option value="" disabled>{voices.length ? "选择音色" : "暂无可用音色"}</option>
           {voices.map(voice => <option key={voice.id} value={voice.id}>{voice.label}{voice.language ? ` · ${voice.language}` : ""}</option>)}
-        </select>
-        <label htmlFor="chat-speech-effect">音效</label>
+        </select>} />
+      <SettingRow title="音效" controlId="chat-speech-effect" control={
         <select id="chat-speech-effect" value={draft.effect} disabled={disabled}
           onChange={event => edit({ effect: CHAT_SPEECH_EFFECTS.find(effect => effect.id === event.target.value)?.id ?? "none" })}>
           {CHAT_SPEECH_EFFECTS.map(effect => <option key={effect.id} value={effect.id}>{effect.label}</option>)}
-        </select>
-        <label htmlFor="chat-speech-rate">语速 <output htmlFor="chat-speech-rate">{draft.rate.toFixed(2)} 倍</output></label>
-        <input id="chat-speech-rate" type="range" min="0.6" max="1.5" step="0.05" value={draft.rate} disabled={disabled}
-          onChange={event => edit({ rate: Number(event.target.value) })} />
-        <label htmlFor="chat-speech-volume">音量 <output htmlFor="chat-speech-volume">{Math.round(draft.volume * 100)}%</output></label>
-        <input id="chat-speech-volume" type="range" min="0" max="1" step="0.05" value={draft.volume} disabled={disabled}
-          onChange={event => edit({ volume: Number(event.target.value) })} />
-      </div>
+        </select>} />
+      <SettingRow title="语速" controlId="chat-speech-rate" control={
+        <span className="chat-speech-range">
+          <input id="chat-speech-rate" type="range" min="0.6" max="1.5" step="0.05" value={draft.rate} disabled={disabled}
+            onChange={event => edit({ rate: Number(event.target.value) })} />
+          <output htmlFor="chat-speech-rate">{draft.rate.toFixed(2)} 倍</output>
+        </span>} />
+      <SettingRow title="音量" controlId="chat-speech-volume" control={
+        <span className="chat-speech-range">
+          <input id="chat-speech-volume" type="range" min="0" max="1" step="0.05" value={draft.volume} disabled={disabled}
+            onChange={event => edit({ volume: Number(event.target.value) })} />
+          <output htmlFor="chat-speech-volume">{Math.round(draft.volume * 100)}%</output>
+        </span>} />
       <p className="settings-note">保存后用于下一次朗读。试听使用固定文字与已保存设置，不读取聊天内容。</p>
       <div className="chat-speech-buttons">
         <button type="submit" disabled={disabled || !dirty || (draft.enabled && !knownVoice)}>{saving ? "正在保存…" : "保存设置"}</button>

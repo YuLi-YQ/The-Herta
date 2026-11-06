@@ -44,7 +44,6 @@ export const zh = {
   "nav.group.general": "通用",
   "nav.group.herta": "黑塔",
   "nav.group.engine": "引擎",
-  "window.intro": "窗口的外观与行为。",
   "window.theme": "外观",
   "window.themeDesc": "界面的明暗主题；「跟随系统」随操作系统切换。",
   "theme.light": "浅色",

@@ -45,6 +45,10 @@ const CHINESE_SURFACES = new Set([
   "components/Settings/ProviderSettings.tsx",
   "components/Settings/SettingsModal.tsx",
   "components/Settings/WindowSettings.tsx",
+  // R164: the settings rows' "?" (named 说明：…), and the chat speech page,
+  // Chinese chrome like its sibling settings panes since R155.
+  "components/Settings/SettingHint.tsx",
+  "components/Settings/ChatSpeechSettings.tsx",
   // The round workbench's own panels and controls.
   "components/RoundResults.tsx",
   "components/RoundReader.tsx",

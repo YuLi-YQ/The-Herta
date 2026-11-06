@@ -32,21 +32,24 @@
          theme to localStorage on every apply; this reads the hint and stamps
          <html data-theme> before anything paints. initTheme() re-applies the
          authoritative value moments later (a stale hint self-corrects).
-         NO hint (very first launch, 2026-07-14): the default preference is
-         "system", so resolve prefers-color-scheme directly — a dark-OS first
-         launch must not flash the light splash. */
-      var hint = null;
+         R164: the controller also mirrors the PREFERENCE; "system" resolves
+         prefers-color-scheme here, so an OS that flipped while the app was
+         closed no longer opens on the last session's theme. No record at all
+         (first launch) or no storage: dark, the desktop baseline main also
+         writes on a first launch. */
+      var theme = "dark";
       try {
-        hint = localStorage.getItem("herta-theme-resolved");
-        if (
-          hint === "dark" || hint === null ||
-          (hint === null &&
-            window.matchMedia &&
-            window.matchMedia("(prefers-color-scheme: dark)").matches)
-        ) {
-          document.documentElement.dataset.theme = "dark";
-        } else { document.documentElement.dataset.theme = "light"; }
+        var pref = localStorage.getItem("herta-theme-pref");
+        var hint = localStorage.getItem("herta-theme-resolved");
+        if (pref === "system" && window.matchMedia) {
+          theme = window.matchMedia("(prefers-color-scheme: dark)").matches
+            ? "dark"
+            : "light";
+        } else if (pref === "light" || (pref === null && hint === "light")) {
+          theme = "light";
+        }
       } catch (_e) {}
+      document.documentElement.dataset.theme = theme;
     </script>
   </head>
   <body>

@@ -14,7 +14,12 @@ import type {
   ValidateProviderModelResult,
 } from "../../../shared/provider-settings-ipc.js";
 import { useHertaBridge } from "../../context/HertaBridgeContext.js";
+import { Icon } from "../Icon.js";
 import "./provider-settings.css";
+
+/** R164: the page's one quota warning — beside 验证模型 while no connection is
+ *  being edited, in the editor while one is (never both at once). */
+const QUOTA_NOTE = "验证、测试和获取模型会发送小型请求，可能消耗少量额度；只保存连接不发送请求。";
 
 export interface ProviderEditorControl {
   readonly dirty: boolean;
@@ -86,6 +91,24 @@ const imageLabel = (m: ProviderModel, check: ImageCheckView | undefined, now = D
     return check?.connectionChanged ? " · 识图需重新测试（连接已修改）" : "";
   const checked = check?.checkedAt ? Date.parse(check.checkedAt) : Number.NaN;
   return `${imageLabels[m.capabilities.images]}${m.capabilities.images === "supported" && now - checked > STALE_AFTER_MS ? "（已超过30天，建议重新测试识图）" : ""}`;
+};
+/** R164: a saved connection's folded line — how many models and their states,
+ *  plus a missing credential. Problems stay in it; the per-model list, protocol
+ *  and URL open below. Model ids never repeat here (the list names them). */
+const connectionSummary = (view: ProviderSettingsView, p: ProviderConfig): string => {
+  const missingKey = p.authentication !== "none" && !view.credentialStatuses[p.id]?.set;
+  const counts = new Map<string, number>();
+  for (const m of p.models) {
+    const label = statusLabel(p, m);
+    counts.set(label, (counts.get(label) ?? 0) + 1);
+  }
+  const models =
+    p.models.length === 0
+      ? "没有模型"
+      : counts.size === 1
+        ? `${p.models.length} 个模型 · ${[...counts.keys()][0]}`
+        : `${p.models.length} 个模型：${[...counts].map(([label, n]) => `${n} 个${label}`).join("，")}`;
+  return missingKey ? `未设置凭据 · ${models}` : models;
 };
 const refusalSurfaces = { chat: "黑塔聊天", workbench: "工作台" } as const;
 const checkedTitle = (m: ProviderModel, check?: ImageCheckView): string | undefined => {
@@ -807,9 +830,7 @@ export function ProviderSettings({
               )}
             </select>
           </label>
-          <p className="provider-help">
-            “验证模型”会发送小型文本与工具测试请求，可能消耗少量额度。
-          </p>
+          {!draft && <p className="provider-help">{QUOTA_NOTE}</p>}
           {setupProvider &&
             setupModel &&
             setupModel.validation.providerRevision !==
@@ -866,24 +887,33 @@ export function ProviderSettings({
         {view.settings.providers.map((p) => (
           <li key={p.id}>
             <div>
-              <strong>{p.name}</strong>
-              <small>
-                {protocols[p.protocol]} · {p.baseURL}
-              </small>
-              <small>
-                {view.credentialStatuses[p.id]?.set
-                  ? "凭据已保存"
-                  : p.authentication === "none"
-                    ? "无需 API Key"
-                    : "未设置凭据"}{" "}
-                ·{" "}
-                {p.models
-                  .map(
-                    (m) =>
-                      `${m.alias || m.id}：${statusLabel(p, m)}${imageLabel(m, imageCheckFor(view, p, m))}`,
-                  )
-                  .join(" / ")}
-              </small>
+              {/* R164: one line per connection; the details open below it. */}
+              <details className="herta-fold provider-item">
+                <summary>
+                  <Icon name="chevronRight" className="herta-fold-mark" />
+                  <strong className="herta-fold-label">{p.name}</strong>
+                  <span className="herta-fold-text">{connectionSummary(view, p)}</span>
+                </summary>
+                <div className="herta-fold-body">
+                  <small>
+                    {protocols[p.protocol]} · {p.baseURL}
+                  </small>
+                  <small>
+                    {view.credentialStatuses[p.id]?.set
+                      ? "凭据已保存"
+                      : p.authentication === "none"
+                        ? "无需 API Key"
+                        : "未设置凭据"}{" "}
+                    ·{" "}
+                    {p.models
+                      .map(
+                        (m) =>
+                          `${m.alias || m.id}：${statusLabel(p, m)}${imageLabel(m, imageCheckFor(view, p, m))}`,
+                      )
+                      .join(" / ")}
+                  </small>
+                </div>
+              </details>
             </div>
             <button
               type="button"
@@ -1057,9 +1087,11 @@ export function ProviderSettings({
                   )}
                 </>
               )}
+              {/* R164: open for a new custom connection; editing a saved one
+                  starts folded (the fields are one click away). */}
               <details
                 className="provider-advanced"
-                open={draft.presetId ? undefined : true}
+                open={draft.presetId || draft.id ? undefined : true}
               >
                 <summary>高级连接配置</summary>
                 <label className="provider-field">
@@ -1177,7 +1209,7 @@ export function ProviderSettings({
                 </label>
               </details>
               <details
-                open={draft.presetId ? undefined : true}
+                open={draft.presetId || draft.id ? undefined : true}
                 className="provider-advanced"
               >
                 <summary>手动添加或管理模型</summary>
@@ -1312,7 +1344,7 @@ export function ProviderSettings({
                   <option value="tools">编程（文本与工具）</option><option value="text">仅聊天（文本）</option>
                 </select>
               </label>
-              <p className="provider-help">“保存并验证”会发送小型测试请求，可能消耗少量额度；只保存连接不发送请求。</p>
+              <p className="provider-help">{QUOTA_NOTE}</p>
               <div className="provider-actions">
                 <button type="submit">{busy ? "正在处理…" : "保存并验证"}</button>
                 <button type="button" onClick={() => void save()}>保存连接</button>

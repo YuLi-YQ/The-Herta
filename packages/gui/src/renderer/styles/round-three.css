@@ -262,7 +262,8 @@
   border-radius: 6px;
   background: var(--herta-panel);
   color: var(--herta-text);
-  color-scheme: dark;
+  /* R164: no color-scheme here; the select inherits the theme's from :root
+     (dark was fixed, so a light window got dark dropdowns). */
   font: inherit;
 }
 .herta-r3 select option {

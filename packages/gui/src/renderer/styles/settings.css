@@ -1,0 +1,196 @@
+/* R164 (F12): the Settings pages. Every page is a card of rows: a title, an
+   optional one-line description, a control at the end, and a "?" whose
+   bubble holds the longer explanation. Then the shortcuts table and the About
+   values. Loaded by SettingsModal; the older layers' row rules stay until R165
+   folds them in, so each rule here repeats .settings-card to win over them. */
+
+/* The upstream accent was blue in the light theme (reference-ux), which made
+   the switches and focus rings the one blue thing in a purple/white-grey UI.
+   Inside Settings it is the theme's own accent, light and dark. */
+.settings-card {
+  --banzhuan-led: var(--herta-accent);
+}
+
+/* ---- Rows: one card, hairlines between rows ---- */
+.settings-card .settings-row {
+  align-items: center;
+  gap: var(--herta-space-4);
+  min-height: 48px;
+  margin-top: var(--herta-space-3);
+  padding: var(--herta-space-2) var(--herta-space-4);
+  border: 1px solid var(--herta-border);
+  border-radius: var(--herta-radius-md);
+  background: var(--herta-bg);
+}
+/* Adjacent rows fuse: the upper one squares its bottom corners, the lower one
+   drops its top border and corners and draws a hairline instead. Written with
+   the card prefix so the radius above cannot round them again. */
+.settings-card .settings-row:has(+ .settings-row) {
+  border-bottom-left-radius: 0;
+  border-bottom-right-radius: 0;
+}
+.settings-card .settings-row + .settings-row {
+  margin-top: 0;
+  border-top: 0;
+  border-top-left-radius: 0;
+  border-top-right-radius: 0;
+  box-shadow: inset 0 1px 0 var(--herta-border);
+}
+.settings-card .settings-section-title + .settings-row {
+  margin-top: 0;
+}
+.settings-card .settings-row-text {
+  flex: 1 1 auto;
+}
+.settings-card .settings-row-title {
+  display: flex;
+  align-items: center;
+  gap: var(--herta-space-1);
+  margin: 0;
+  color: var(--herta-text);
+  font-size: var(--herta-font-14);
+  line-height: 20px;
+}
+.settings-card .settings-row-title > label {
+  cursor: default;
+}
+.settings-card .settings-row-desc {
+  margin: 2px 0 0;
+  color: var(--herta-muted);
+  font-size: var(--herta-font-12);
+  line-height: 18px;
+}
+.settings-card .settings-row-control {
+  display: flex;
+  align-items: center;
+  flex: none;
+  max-width: 60%;
+}
+.settings-card .settings-row-control select {
+  width: 200px;
+  max-width: 100%;
+}
+.settings-card .settings-value {
+  color: var(--herta-secondary);
+  font-size: var(--herta-font-13);
+  font-variant-numeric: tabular-nums;
+  text-align: right;
+}
+
+/* ---- The "?" and its bubble ---- */
+.settings-card .settings-hint-wrap {
+  position: relative;
+  display: inline-flex;
+}
+.settings-card .settings-hint {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 20px;
+  min-width: 20px;
+  height: 20px;
+  min-height: 20px;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  border-radius: var(--herta-radius-pill);
+  background: transparent;
+  color: var(--herta-muted);
+  font-size: 15px;
+  cursor: help;
+}
+.settings-card .settings-hint:hover,
+.settings-card .settings-hint[aria-expanded="true"] {
+  background: var(--herta-hover);
+  color: var(--herta-text);
+}
+.settings-card .settings-hint:focus-visible {
+  outline: 2px solid var(--herta-focus);
+  outline-offset: 1px;
+}
+.settings-card .settings-hint-bubble {
+  position: absolute;
+  z-index: 20;
+  top: calc(100% + 6px);
+  left: -8px;
+  width: max-content;
+  max-width: min(300px, 70vw);
+  padding: var(--herta-space-2) var(--herta-space-3);
+  border: 1px solid var(--herta-border);
+  border-radius: var(--herta-radius-sm);
+  background: var(--herta-elevated);
+  box-shadow: var(--herta-ui-shadow);
+  color: var(--herta-secondary);
+  font-size: var(--herta-font-12);
+  font-weight: 400;
+  line-height: 1.55;
+  white-space: normal;
+}
+.settings-card .settings-hint-bubble[hidden] {
+  display: none;
+}
+
+/* ---- 快捷键: two columns, a heading per group ---- */
+.settings-card .settings-keys {
+  width: 100%;
+  border-collapse: separate;
+  border-spacing: 0;
+  border: 1px solid var(--herta-border);
+  border-radius: var(--herta-radius-md);
+  background: var(--herta-bg);
+  font-size: var(--herta-font-13);
+}
+.settings-card .settings-keys th,
+.settings-card .settings-keys td {
+  padding: var(--herta-space-2) var(--herta-space-4);
+  border-top: 1px solid var(--herta-border);
+  text-align: left;
+  vertical-align: middle;
+}
+.settings-card .settings-keys tbody:first-child tr:first-child th {
+  border-top: 0;
+}
+.settings-card .settings-keys th[scope="colgroup"] {
+  color: var(--herta-muted);
+  font-size: var(--herta-font-12);
+  font-weight: 600;
+}
+.settings-card .settings-keys th[scope="row"] {
+  width: 40%;
+  font-weight: 400;
+}
+.settings-card .settings-keys td {
+  color: var(--herta-text);
+}
+.settings-card .settings-keys kbd {
+  display: inline-block;
+  padding: 1px var(--herta-space-2);
+  border: 1px solid var(--herta-border);
+  border-radius: var(--herta-radius-xs);
+  background: var(--herta-panel);
+  color: var(--herta-text);
+  font-family: var(--herta-mono);
+  font-size: var(--herta-font-12);
+  line-height: 18px;
+}
+
+/* ---- Saved connections: one fold line each ---- */
+/* The connection's name reads as a name, not as a muted fold label. */
+.settings-card .provider-list .provider-item .herta-fold-label {
+  color: var(--herta-text);
+}
+.settings-card .provider-item .herta-fold-body small {
+  display: block;
+  color: var(--herta-secondary);
+  overflow-wrap: anywhere;
+}
+
+/* A narrow window: a row's control drops below its title. */
+@media (max-width: 600px) {
+  .settings-card .settings-row {
+    flex-wrap: wrap;
+  }
+  .settings-card .settings-row-control {
+    max-width: 100%;
+  }
+}

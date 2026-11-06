@@ -2728,6 +2728,10 @@ export function RoundThreeWorkbench(): JSX.Element {
                         <option value="session">当前任务</option>
                         <option value="project">项目默认与当前任务</option>
                       </select>
+                      {/* R164: from the retired Settings → 工作区 page. */}
+                      <small className="herta-permission-note">
+                        打开项目不会授予执行权限；写入与执行按权限档位处理，需要审批时逐项询问。
+                      </small>
                     </label>
                   </details>
                   </Tooltip>
