@@ -2556,3 +2556,45 @@ it("folds the interrupted-run note to a conclusion beside its action, and the ap
   expect(within(approval).getByRole("button", { name: "取消本轮" })).toHaveClass("herta-approval-cancel");
   expect(within(approval).getByRole("button", { name: "允许本次" })).toBeEnabled();
 });
+
+it("says once that tools will not re-run, whether or not the failure message already does (R165)", async () => {
+  for (const message of [
+    "回复流中断或格式异常。已完成的操作保留，不会重复执行工具。",
+    "服务限流，请稍后再试；不会自动重发。",
+  ]) {
+    const mock = createMockHertaBridge();
+    mock.bridge.submitText = vi.fn(async () => ({
+      failure: { code: "stream-interrupted" as const, message, stage: "stream" as const, action: "retry" as const },
+    }));
+    const view = render(<App bridge={mock.bridge} />);
+    act(() => mock.emitReset(snapshot()));
+    fireEvent.change(screen.getByLabelText("任务草稿 · 保存在本机"), { target: { value: "request" } });
+    fireEvent.click(screen.getByRole("button", { name: "发送" }));
+    await waitFor(() => expect(document.querySelector(".herta-error-card")).toHaveTextContent("草稿保留"));
+    const card = document.querySelector(".herta-error-card")!;
+    expect(card.textContent!.split("不会重复执行工具").length - 1).toBe(1);
+    view.unmount();
+  }
+});
+
+it("re-reads the connection when Settings closes, so 待完成配置 leaves the top bar (R165)", async () => {
+  const mock = createMockHertaBridge();
+  let ready = false;
+  mock.bridge.getProviderReadiness = vi.fn(
+    async (sessionId) =>
+      ({
+        sessionId: sessionId ?? null,
+        scope: "session",
+        ready,
+        ...(!ready ? { issue: { code: "model-unverified", message: "当前任务覆盖模型尚未验证", action: "validate", role: "executor" } } : {}),
+      }) as ProviderReadiness,
+  );
+  render(<App bridge={mock.bridge} />);
+  const status = () => document.querySelector(".herta-topbar .herta-status")?.textContent ?? null;
+  await waitFor(() => expect(status()).toBe("待完成配置"));
+  fireEvent.click(screen.getByRole("button", { name: "设置" }));
+  // The connection is saved and verified inside Settings; the stub answers ready from now on.
+  ready = true;
+  fireEvent.click(await screen.findByRole("button", { name: "返回任务" }));
+  await waitFor(() => expect(status()).toBeNull());
+});

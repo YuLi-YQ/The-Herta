@@ -1,73 +1,3 @@
-:root{
-  --ink:#111417;
-  --banzhuan-led:#4d86ff;
-  --muted:#6f7782;
-  --hairline:rgba(17,20,23,.08);
-  --shell:rgba(250,252,253,.88);
-  --panel:rgba(255,255,255,.72);
-  --panel-solid:#fbfcfd;
-  --soft-gray:rgba(232,235,238,.62);
-  /* ── Theme tokens (night-mode slice 1, 2026-07-13) ─────────────────────
-     Semantic color vocabulary extracted VALUE-PRESERVING from the inline
-     literals below: every token holds the exact string it replaced, so the
-     light theme's computed values are unchanged by construction. Dark mode
-     (slice 2) overrides these under [data-theme="dark"]. Literals still
-     inline are deliberate: sub-3× one-offs (slice 2 decides each), the
-     state-color LED/glow/status palettes (likely theme-invariant), and
-     mask-image alpha stops (theme-independent by nature). Names are
-     scaffolding — slice 2 may merge near-duplicate tiers (e.g. the four
-     ~#71-7a mid-grays) once a visual change is allowed. */
-  /* The cosmic body backdrop — the biggest dark-mode lever. */
-  --app-bg:
-    radial-gradient(circle at 18% 35%,rgba(192,246,215,.95) 0 10%,transparent 28%),
-    radial-gradient(circle at 58% 2%,rgba(205,248,210,.9) 0 8%,transparent 26%),
-    radial-gradient(circle at 82% 18%,rgba(165,240,250,.95) 0 13%,transparent 33%),
-    radial-gradient(circle at 38% 18%,rgba(38,158,236,.78) 0 22%,transparent 48%),
-    linear-gradient(135deg,#25b7ee 0%,#8fece7 46%,#14a5e2 100%);
-  --app-bg-bloom:
-    radial-gradient(circle at 12% 78%,rgba(220,255,224,.75),transparent 22%),
-    radial-gradient(circle at 66% 88%,rgba(6,104,195,.42),transparent 27%),
-    radial-gradient(circle at 50% 40%,rgba(255,255,255,.2),transparent 38%);
-  /* Ink ladder — text tiers, darkest to faintest. */
-  --muted-strong:#3b4350; /* step text, shimmer base */
-  --ink-inverse:#fff;     /* text on ink/accent surfaces */
-  --surface-pop:#fff;     /* solid white popover/knob surfaces */
-  /* Ink at alpha — hairlines, washes, scrims (flip with the ink). */
-  --ink-a05:rgba(17,20,23,.05);
-  --ink-a06:rgba(17,20,23,.06);
-  --ink-a09:rgba(17,20,23,.09);
-  --ink-a13:rgba(17,20,23,.13);
-  --ink-a22:rgba(17,20,23,.22);
-  /* White glass at alpha — frosted surfaces and highlights. */
-  --glass-a50:rgba(255,255,255,.5);
-  --glass-a82:rgba(255,255,255,.82);
-  /* ── Component surfaces (night-mode slice 2, 2026-07-13) ───────────────
-     The second sweep: surfaces the dark theme must flip. A few sites were
-     MERGED onto these from imperceptibly-different one-offs (.9→.92 pill,
-     .97/.98→.96 card, #717a84→#717984, …) — the first deliberate visual
-     deltas of the retheme, all below noticeability. */
-  --nav-bg:rgba(246, 249, 250, .9);           /* settings nav column */
-  /* Composer surface — shared with .connect-morph-clone, which must start
-     pixel-identical to the composer. Was var(--glass-a62); split out
-     (2026-07-18) so dark can lift the composer off the backdrop without
-     moving the whole glass ladder. Light value preserved exactly. */
-  --track:#cdd3d9;                            /* toggle off-track */
-  --backdrop:rgba(16, 24, 32, .10);           /* modal scrim */
-  --wc-ink:#1d3a44;                           /* window-control glyphs */
-  --accent-deep:#1f4fae;                      /* settings nav active */
-  --ink-a11:rgba(17,20,23,.11);
-  /* ── Motion vocabulary (2026-07-11) ────────────────────────────────────
-     Shared easing + duration tokens. Every migrated rule keeps its exact
-     previous computed value (pure aliasing; the one exception: two
-     near-duplicate `.2,.8,.2,1` curves were normalized onto the signature
-     curve — imperceptible at their 200ms durations). New animation work
-     picks from these instead of minting new magic numbers. Duration bands
-     for new work: ~120–180ms micro (hovers, small fades), ~200–320ms
-     standard (panel enters/exits), 400–800ms signature morphs. Durations
-     NOT tokenized below are deliberate one-off tunings or are mirrored by
-     JS timing constants — do not force-fit them onto tokens. */
-  --ease-signature: cubic-bezier(0.2, 0.85, 0.2, 1); /* the house morph curve */
-}
 /* ── Night mode (slice 2, 2026-07-13) ────────────────────────────────────
    The dark palette: every theme token overridden in one block. The theme
    controller (renderer/lib/theme.ts) stamps data-theme on <html> from the
@@ -84,48 +14,6 @@
      deliberately NOT overridden — saturated accents read on both themes.
    The opening splash stays light by design (its canvas glyphs are
    JS-drawn for a light field; see .opening-ascii). */
-:root[data-theme="dark"]{
-  --app-bg:
-    radial-gradient(circle at 18% 35%,rgba(22,78,66,.5) 0 10%,transparent 28%),
-    radial-gradient(circle at 58% 2%,rgba(26,84,74,.4) 0 8%,transparent 26%),
-    radial-gradient(circle at 82% 18%,rgba(18,66,104,.55) 0 13%,transparent 33%),
-    radial-gradient(circle at 38% 18%,rgba(14,54,102,.6) 0 22%,transparent 48%),
-    linear-gradient(135deg,#0a1a2a 0%,#0d2233 46%,#081524 100%);
-  --app-bg-bloom:
-    radial-gradient(circle at 12% 78%,rgba(36,110,100,.25),transparent 22%),
-    radial-gradient(circle at 66% 88%,rgba(10,60,130,.35),transparent 27%),
-    radial-gradient(circle at 50% 40%,rgba(120,160,200,.08),transparent 38%);
-  --ink:#e6ebf1;
-  --muted:#7e8894;
-  --hairline:rgba(226,236,246,.09);
-  --shell:rgba(13,17,22,.92);
-  --panel:rgba(22,28,36,.72);
-  --panel-solid:#14181e;
-  --soft-gray:rgba(46,54,64,.62);
-  /* Chrome-separation lift (user 2026-07-18, tiered per owner review):
-     the chrome surfaces sat within a few luma points of the deep-navy
-     backdrop and melted into it. The fix is a three-tier ladder — the
-     composer lifts to grey slate (~#28303a), the sidebar sits halfway
-     between it and the backdrop, and the device card deliberately stays
-     on the deep tier (its glass + the device render read better sunken).
-     Record surfaces (bubbles, cards) also stay deep. */
-  --muted-strong:#a7b1bd;
-  --ink-inverse:#10141a;
-  --surface-pop:#1b222b;
-  --ink-a05:rgba(226,236,246,.05);
-  --ink-a06:rgba(226,236,246,.06);
-  --ink-a09:rgba(226,236,246,.09);
-  --ink-a13:rgba(226,236,246,.13);
-  --ink-a22:rgba(226,236,246,.22);
-  --glass-a50:rgba(18,24,31,.5);
-  --glass-a82:rgba(18,24,31,.82);
-  --nav-bg:rgba(18,23,30,.9);
-  --track:#3a4450;
-  --backdrop:rgba(0,0,0,.4);
-  --wc-ink:#c2d2da;
-  --accent-deep:#9db9ff;
-  --ink-a11:rgba(226,236,246,.11);
-}
 *{box-sizing:border-box}
 body{
   margin:0;
@@ -220,14 +108,6 @@ body {
 button,
 [role="button"],
 [role="tab"],
-.message-actions,
-.streaming-caret,
-.code-card__head,
-.activity-step__icon,
-.activity-step__fold-chevron,
-.activity-step__remove,
-.activity-step__detail-toggle,
-.diff-body__gutter,
 .file-viewer__gutter,
 .file-viewer__anchor,
 .file-viewer__gridhead,
@@ -236,9 +116,7 @@ button,
 .file-viewer__corner,
 .file-viewer__sheet-tabs,
 .file-viewer__slides-bar,
-.file-viewer__thumbs,
-.log-view__tools,
-.log-view__more {
+.file-viewer__thumbs {
   user-select: none;
 }
 
@@ -510,13 +388,6 @@ button,
   font-weight: 500;
   color: var(--ink);
 }
-.settings-intro {
-  margin: 0 0 18px;
-  font-size: 13px;
-  line-height: 1.55;
-  color: var(--muted);
-}
-.settings-intro strong { font-weight: 500; color: var(--ink); }
 /* Card-group rows (2026-07-12): naked flex rows read as one merged blob —
    the settings idiom elsewhere (Codex et al.) is rows on a shared rounded
    card with hairline separators. CSS-only: every row is a card; ADJACENT
@@ -553,14 +424,6 @@ button,
   margin: 12px 0 0;
   font-size: 12.5px;
   color: var(--muted);
-}
-.settings-intro code {
-  font-family: var(--mono, ui-monospace, "SF Mono", Menlo, monospace);
-  font-size: 12px;
-  padding: 1px 5px;
-  border-radius: 6px;
-  background: rgba(77, 134, 255, 0.1);
-  color: var(--accent-deep);
 }
 .settings-toggle {
   position: relative;
@@ -768,4 +631,15 @@ button,
   .lightbox-backdrop {
     animation: none;
   }
+}
+
+/* From atelier-baseline.css (R1), folded in R165 where it used to load. */
+body {
+  font-family:
+    "Segoe UI Variable", "Segoe UI", "Microsoft YaHei UI", sans-serif;
+}
+
+body::before,
+body::after {
+  content: none;
 }

@@ -13,32 +13,32 @@
   /* The chat's native dialogs (storage, memory) enter like the settings card
      and the backdrop fades, so all three modal panels arrive the same way
      (R54). Closing stays instant. Opacity only: focus moves in on frame one. */
-  :root[data-appearance="observatory"]:not([data-motion="off"]) dialog.herta-chat-memory[open] {
+  :root[data-theme]:not([data-motion="off"]) dialog.herta-chat-memory[open] {
     animation: herta-dialog-in 200ms var(--ease-signature, cubic-bezier(0.2, 0.85, 0.2, 1));
   }
-  :root[data-appearance="observatory"]:not([data-motion="off"]) dialog.herta-chat-memory[open]::backdrop {
+  :root[data-theme]:not([data-motion="off"]) dialog.herta-chat-memory[open]::backdrop {
     animation: herta-panel-reveal 160ms var(--herta-ui-ease, ease-out);
   }
   /* Menus and pickers enter through GSAP (lib/gsap-motion.ts, R46); these
      two keep the CSS fade. */
-  :root[data-appearance="observatory"]:not([data-motion="off"])
+  :root[data-theme]:not([data-motion="off"])
     :is(.round-reader, .round-hover-preview) {
     animation: herta-panel-reveal 160ms var(--herta-ui-ease, ease-out);
   }
   /* Press feedback on the primary actions of both surfaces (R46): a short
      give on press, never on hover, under the same switches as all motion. */
-  :root[data-appearance="observatory"]:not([data-motion="off"])
+  :root[data-theme]:not([data-motion="off"])
     :is(.herta-send-action, .herta-chat-send, .herta-chat-stop, .herta-chat-new, .herta-sidebar > button:first-child) {
     transition:
       transform 140ms cubic-bezier(0.22, 1, 0.36, 1),
       background-color var(--herta-ui-fast, 120ms) var(--herta-ui-ease, ease),
       border-color var(--herta-ui-fast, 120ms) var(--herta-ui-ease, ease);
   }
-  :root[data-appearance="observatory"]:not([data-motion="off"])
+  :root[data-theme]:not([data-motion="off"])
     :is(.herta-send-action, .herta-chat-send, .herta-chat-stop, .herta-chat-new, .herta-sidebar > button:first-child):active:not(:disabled) {
     transform: scale(0.96);
   }
-  :root[data-appearance="observatory"]:not([data-motion="off"])
+  :root[data-theme]:not([data-motion="off"])
     .round-tool > details[open] > .round-tool-detail {
     animation: herta-panel-reveal 120ms var(--herta-ui-ease, ease-out);
   }
@@ -47,38 +47,38 @@
      The block still growing stays the same element (positional keys), so
      only arrivals move; the text itself is never held back, and a settled
      reply has no animation at all. Lists and tables enter by their items. */
-  :root[data-appearance="observatory"]:not([data-motion="off"])
+  :root[data-theme]:not([data-motion="off"])
     .message-content[data-streaming]
     :is(.message-content__body > :not(ul, ol, .message-content__table), .message-content__body li) {
     animation: herta-text-rise 280ms var(--herta-ui-ease, ease-out) backwards;
   }
-  :root[data-appearance="observatory"]:not([data-motion="off"])
+  :root[data-theme]:not([data-motion="off"])
     .message-content[data-streaming] .message-content__table tr {
     animation: herta-panel-reveal 240ms var(--herta-ui-ease, ease-out) backwards;
   }
   /* The empty chat's greeting and the workbench welcome surface line by line
      each time they come into view; the portrait fades in once with them. */
-  :root[data-appearance="observatory"]:not([data-motion="off"])
+  :root[data-theme]:not([data-motion="off"])
     :is(.herta-chat-empty, .herta-welcome-copy) > * {
     animation: herta-text-rise 420ms var(--ease-signature, cubic-bezier(0.2, 0.85, 0.2, 1)) backwards;
   }
-  :root[data-appearance="observatory"]:not([data-motion="off"])
+  :root[data-theme]:not([data-motion="off"])
     :is(.herta-chat-empty, .herta-welcome-copy) > :nth-child(2) {
     animation-delay: 60ms;
   }
-  :root[data-appearance="observatory"]:not([data-motion="off"])
+  :root[data-theme]:not([data-motion="off"])
     :is(.herta-chat-empty, .herta-welcome-copy) > :nth-child(3) {
     animation-delay: 120ms;
   }
-  :root[data-appearance="observatory"]:not([data-motion="off"])
+  :root[data-theme]:not([data-motion="off"])
     .herta-welcome-copy > :nth-child(4) {
     animation-delay: 180ms;
   }
-  :root[data-appearance="observatory"]:not([data-motion="off"])
+  :root[data-theme]:not([data-motion="off"])
     .herta-welcome-copy > :nth-child(n + 5) {
     animation-delay: 240ms;
   }
-  :root[data-appearance="observatory"]:not([data-motion="off"])
+  :root[data-theme]:not([data-motion="off"])
     .herta-welcome-art img {
     animation: herta-panel-reveal 600ms var(--herta-ui-ease, ease-out) backwards;
   }

@@ -1090,10 +1090,13 @@ export function ProviderSettings({
               {/* R164: open for a new custom connection; editing a saved one
                   starts folded (the fields are one click away). */}
               <details
-                className="provider-advanced"
+                className="herta-fold provider-advanced"
                 open={draft.presetId || draft.id ? undefined : true}
               >
-                <summary>高级连接配置</summary>
+                <summary>
+                  <Icon name="chevronRight" className="herta-fold-mark" />
+                  <span className="herta-fold-text">高级连接配置</span>
+                </summary>
                 <label className="provider-field">
                   自定义名称
                   <input
@@ -1210,9 +1213,12 @@ export function ProviderSettings({
               </details>
               <details
                 open={draft.presetId || draft.id ? undefined : true}
-                className="provider-advanced"
+                className="herta-fold provider-advanced"
               >
-                <summary>手动添加或管理模型</summary>
+                <summary>
+                  <Icon name="chevronRight" className="herta-fold-mark" />
+                  <span className="herta-fold-text">手动添加或管理模型</span>
+                </summary>
                 <h4>模型列表 · 手动添加</h4>
                 <div className="provider-model-add">
                   <label className="provider-field">

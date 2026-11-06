@@ -4,11 +4,50 @@
    values. Loaded by SettingsModal; the older layers' row rules stay until R165
    folds them in, so each rule here repeats .settings-card to win over them. */
 
-/* The upstream accent was blue in the light theme (reference-ux), which made
-   the switches and focus rings the one blue thing in a purple/white-grey UI.
-   Inside Settings it is the theme's own accent, light and dark. */
-.settings-card {
-  --banzhuan-led: var(--herta-accent);
+/* The card, navigation and backdrop rules came from observatory.css (the R133 unified look), folded in here in
+   R165 at the head of the file, closest to its old place in the cascade. */
+:root[data-theme] .settings-card{border-radius:18px;box-shadow:var(--herta-ui-shadow);border-color:var(--herta-border)}
+:root[data-theme] .settings-nav-item{border-radius:10px;border-color:transparent}
+:root[data-theme] .settings-nav-item.is-active{background:var(--herta-elevated);color:var(--herta-accent)}
+:root[data-theme] .settings-backdrop{background:rgb(9 8 14 / 72%);backdrop-filter:none;-webkit-backdrop-filter:none}
+:root[data-theme="light"] .settings-backdrop{background:rgb(26 22 33 / 30%)}
+:root[data-theme] .settings-nav-item:not(.is-active){background:transparent}
+:root[data-theme] .settings-nav-item:hover:not(.is-active){background:var(--herta-hover)}
+@media(max-width:600px){
+  :root[data-theme] .settings-card{flex-direction:column;max-width:calc(100vw - 24px);max-height:calc(100dvh - 24px)}
+  :root[data-theme] .settings-nav{display:flex;flex-wrap:wrap;gap:4px;width:auto;padding:12px;border-right:0;border-bottom:1px solid var(--herta-border);max-height:30dvh;overflow-y:auto}
+  :root[data-theme] .settings-nav-eyebrow{flex-basis:100%;margin:0 6px 4px}
+  :root[data-theme] .settings-nav-item{width:auto;margin:0;padding:8px 10px}
+  :root[data-theme] .settings-content{min-height:0;padding:18px 16px;overscroll-behavior:contain}
+}
+
+/* R165: the connection editor's two sections (高级连接配置, 手动添加或管理模型)
+   fold like every other line in the app (cards.css .herta-fold) instead of the
+   native triangle; the fields under the row keep a gap from it. */
+:root[data-theme] .settings-card .provider-advanced > summary {
+  margin-bottom: var(--herta-space-2);
+}
+
+/* R165: 聊天存储 is card rows too. The meters sit where other rows put a
+   control; notes under a row are page text, the quarantine is labelled. */
+.settings-card .herta-storage-meter {
+  width: 160px;
+  height: 8px;
+  accent-color: var(--herta-accent);
+}
+.settings-card .herta-chat-storage > p,
+.settings-card .herta-chat-storage section > :is(p, small) {
+  margin: var(--herta-space-2) 0;
+  font-size: var(--herta-font-13);
+}
+.settings-card .herta-chat-storage > section {
+  margin-top: var(--herta-space-4);
+}
+.settings-card .herta-storage-group {
+  margin: 0 0 var(--herta-space-2);
+  color: var(--herta-secondary);
+  font-size: var(--herta-font-12);
+  font-weight: 600;
 }
 
 /* ---- Rows: one card, hairlines between rows ---- */

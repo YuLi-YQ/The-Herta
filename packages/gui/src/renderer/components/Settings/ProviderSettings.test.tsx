@@ -1115,7 +1115,8 @@ describe("R164 connections page", () => {
   it("opens a saved connection's editor folded, and a new custom one unfolded", async () => {
     setup(populated);
     fireEvent.click(await screen.findByRole("button", { name: "编辑 自建网关" }));
-    const fold = (name: string) => screen.getByText(name, { selector: "summary" }).closest("details");
+    // R165: the summary holds a chevron and the label in .herta-fold-text.
+    const fold = (name: string) => screen.getByText(name, { selector: "summary > .herta-fold-text" }).closest("details");
     expect(fold("高级连接配置")).not.toHaveAttribute("open");
     expect(fold("手动添加或管理模型")).not.toHaveAttribute("open");
     fireEvent.click(screen.getByRole("button", { name: "丢弃并关闭编辑" }));

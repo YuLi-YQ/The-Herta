@@ -103,10 +103,12 @@ describe("Settings pages (R164)", () => {
     expect(offenders).toEqual([]);
   });
 
-  it("uses the theme's accent for the switches and focus rings inside Settings", () => {
-    expect(decl(find(".settings-card")?.body ?? "", "--banzhuan-led")).toBe(
-      "var(--herta-accent)",
-    );
+  it("uses the theme's accent for the switches and focus rings, in Settings and outside (R164, R165)", () => {
+    const tokens = rules(read("styles/tokens.css"));
+    const leds = tokens.filter((r) => /--banzhuan-led\s*:/.test(r.body));
+    expect(leds.map((r) => r.selector)).toEqual([":root"]);
+    expect(decl(leds[0]!.body, "--banzhuan-led")).toBe("var(--herta-accent)");
+    expect(find(".settings-card")?.body ?? "").not.toMatch(/--banzhuan-led/);
   });
 
   it("keeps a closed bubble hidden: no rule gives it a display without [hidden] winning", () => {

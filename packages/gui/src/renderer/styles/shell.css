@@ -6,14 +6,31 @@
    guards look rules up by selector), and every reveal outranks its hide rule
    by repeating the hide rule's container prefix (R160). Loaded after
    round-ten.css (RoundThreeWorkbench.tsx). */
-:root {
-  --herta-topbar-height: 48px;
-}
+
+/* These rules came from observatory.css (the R133 unified look), folded in here in
+   R165 at the head of the file, closest to its old place in the cascade. */
+:root[data-theme] .herta-shell button:not(.u039-tab){transition:background-color var(--herta-ui-fast) var(--herta-ui-ease),border-color var(--herta-ui-fast) var(--herta-ui-ease);}
+:root[data-theme] .herta-nav-group-label{letter-spacing:.04em;font-size:12px;color:var(--herta-muted)}
+:root[data-theme] .herta-nav-task{border-radius:10px}
+:root[data-theme] .herta-nav-task.is-active{background:var(--herta-elevated);box-shadow:inset 2px 0 var(--herta-control)}
+:root[data-theme] :is(.herta-nav-menu,.herta-model-menu){box-shadow:var(--herta-ui-shadow);border-radius:14px}
+:root[data-theme] .herta-chat-row{border-radius:10px}
+:root[data-theme] .herta-chat-row.is-active{background:var(--herta-elevated);box-shadow:inset 2px 0 var(--herta-control)}
+:root[data-theme] .herta-chat-row-menu{border-radius:14px;box-shadow:var(--herta-ui-shadow)}
+/* Same slim, arrowless scrollbars as the workbench transcript. */
+:root[data-theme] :is(.herta-chat-messages,.herta-chat-history,.herta-chat-memory){scrollbar-width:auto;scrollbar-color:auto}
+:root[data-theme] :is(.herta-chat-row-time,.herta-chat-context small,.settings-nav-eyebrow){font-size:12px}
+/* R132: a fixed composer belongs to the canvas, while menus/dialogs may float.
+   The existing pill still slides; the selected button also paints its real ground. */
+:root[data-theme] .u039{--ux-ink:var(--herta-elevated);--ux-page:var(--herta-text)}
+:root[data-theme] .u039 .u039-pill{box-shadow:none}
+:root[data-theme] .u039 .u039-tab[aria-selected="true"],
+:root[data-theme] .u039 .u039-tab[aria-selected="true"]:hover:not(:disabled){background:var(--herta-elevated);color:var(--herta-text)}
 
 /* The bar: brand mark, the area's list toggle, the mode switch, then the
    area's title, status and icon buttons. The window buttons are fixed over
    its right end (reference-ux.css), so the bar leaves their 3 × 46px. */
-:root[data-appearance="observatory"] .herta-topbar {
+:root[data-theme] .herta-topbar {
   grid-column: 1 / -1;
   grid-row: 1;
   display: flex;
@@ -25,26 +42,26 @@
   border-bottom: 1px solid var(--herta-border);
   -webkit-app-region: drag;
 }
-:root[data-appearance="observatory"] .herta-topbar :is(button, [role="tab"], a, input, select) {
+:root[data-theme] .herta-topbar :is(button, [role="tab"], a, input, select) {
   -webkit-app-region: no-drag;
 }
-:root[data-appearance="observatory"] .herta-topbar > .herta-star {
+:root[data-theme] .herta-topbar > .herta-star {
   display: grid;
   flex: none;
   place-items: center;
   width: 20px;
   font-size: var(--herta-font-16);
 }
-:root[data-appearance="observatory"] :is(.herta-topbar-lead, .herta-topbar-actions) {
+:root[data-theme] :is(.herta-topbar-lead, .herta-topbar-actions) {
   display: flex;
   flex: none;
   align-items: center;
   gap: var(--herta-space-1);
 }
-:root[data-appearance="observatory"] :is(.herta-topbar-lead, .herta-topbar-actions):empty {
+:root[data-theme] :is(.herta-topbar-lead, .herta-topbar-actions):empty {
   display: none;
 }
-:root[data-appearance="observatory"] .herta-topbar-region {
+:root[data-theme] .herta-topbar-region {
   display: flex;
   flex: 1 1 auto;
   align-items: center;
@@ -53,7 +70,7 @@
   height: 100%;
   margin-left: var(--herta-space-2);
 }
-:root[data-appearance="observatory"] .herta-topbar-title {
+:root[data-theme] .herta-topbar-title {
   flex: 1 1 auto;
   min-width: 0;
   margin: 0;
@@ -65,7 +82,7 @@
   line-height: 20px;
   color: var(--herta-text);
 }
-:root[data-appearance="observatory"] .herta-topbar .herta-status {
+:root[data-theme] .herta-topbar .herta-status {
   flex: 0 1 auto;
   min-width: 0;
   overflow: hidden;
@@ -74,7 +91,7 @@
 }
 /* Icon buttons in the bar: the 28px target and 16px icon of R160. The list
    toggles once took a 17px icon (icons.css); the bar keeps one size. */
-:root[data-appearance="observatory"] .herta-topbar-icon {
+:root[data-theme] .herta-topbar-icon {
   position: relative;
   display: inline-grid;
   flex: none;
@@ -89,17 +106,17 @@
   color: var(--herta-secondary);
   font-size: var(--herta-icon-size);
 }
-:root[data-appearance="observatory"] .herta-topbar-icon:hover:not(:disabled) {
+:root[data-theme] .herta-topbar-icon:hover:not(:disabled) {
   background: var(--herta-hover);
   color: var(--herta-text);
 }
-:root[data-appearance="observatory"] .herta-topbar-icon .herta-icon {
+:root[data-theme] .herta-topbar-icon .herta-icon {
   width: 1em;
   height: 1em;
 }
 /* Herta's memory: how many entries, without a word for it. It sits beside the
    glyph's top corner, not over it (over it, the notebook read as a page). */
-:root[data-appearance="observatory"] .herta-topbar-badge {
+:root[data-theme] .herta-topbar-badge {
   position: absolute;
   top: -1px;
   right: -6px;
@@ -122,14 +139,14 @@
   height: var(--herta-topbar-height);
 }
 @media (max-width: 600px) {
-  :root[data-appearance="observatory"] .herta-topbar {
+  :root[data-theme] .herta-topbar {
     padding-left: var(--herta-space-2);
     gap: var(--herta-space-1);
   }
-  :root[data-appearance="observatory"] .herta-topbar > .herta-star {
+  :root[data-theme] .herta-topbar > .herta-star {
     display: none;
   }
-  :root[data-appearance="observatory"] .herta-topbar-region {
+  :root[data-theme] .herta-topbar-region {
     margin-left: var(--herta-space-1);
   }
 }
@@ -137,22 +154,22 @@
 /* Long titles fade out at their end instead of an ellipsis: the bar's title
    and both lists' rows. Each box fills its row, so a short title never
    reaches the fade. */
-:root[data-appearance="observatory"] :is(.herta-topbar-title, .herta-chat-row-title, .herta-nav-label, .herta-nav-task-title > span:last-child) {
+:root[data-theme] :is(.herta-topbar-title, .herta-chat-row-title, .herta-nav-label, .herta-nav-task-title > span:last-child) {
   text-overflow: clip;
   -webkit-mask-image: linear-gradient(to right, #000 calc(100% - 24px), transparent);
   mask-image: linear-gradient(to right, #000 calc(100% - 24px), transparent);
 }
-:root[data-appearance="observatory"] .herta-nav-task-title > span:last-child {
+:root[data-theme] .herta-nav-task-title > span:last-child {
   flex: 1 1 auto;
   min-width: 0;
 }
 
 /* The two sidebars: one frame. */
-:root[data-appearance="observatory"] :is(.herta-sidebar, .herta-chat-history) {
+:root[data-theme] :is(.herta-sidebar, .herta-chat-history) {
   padding: var(--herta-space-2) var(--herta-space-2) 0;
   gap: 2px;
 }
-:root[data-appearance="observatory"] .herta-sidebar-action {
+:root[data-theme] .herta-sidebar-action {
   display: flex;
   align-items: center;
   width: 100%;
@@ -165,19 +182,19 @@
   font-size: var(--herta-font-13);
   text-align: left;
 }
-:root[data-appearance="observatory"] .herta-sidebar-action:hover:not(:disabled) {
+:root[data-theme] .herta-sidebar-action:hover:not(:disabled) {
   background: var(--herta-hover);
 }
-:root[data-appearance="observatory"] .herta-sidebar-action > .herta-icon {
+:root[data-theme] .herta-sidebar-action > .herta-icon {
   font-size: var(--herta-icon-size);
   color: var(--herta-secondary);
 }
-:root[data-appearance="observatory"] .herta-sidebar-action:disabled > .herta-icon {
+:root[data-theme] .herta-sidebar-action:disabled > .herta-icon {
   opacity: 0.6;
 }
 /* Settings stays at the list's foot, above whatever scrolls under it. The
    chat's recycle bin, when there is one, sits just above it. */
-:root[data-appearance="observatory"] .herta-sidebar-foot {
+:root[data-theme] .herta-sidebar-foot {
   position: sticky;
   bottom: 0;
   z-index: 1;
@@ -186,14 +203,14 @@
   border-top: 1px solid var(--herta-border);
   background: var(--herta-sidebar);
 }
-:root[data-appearance="observatory"] .herta-chat-recycle + .herta-sidebar-foot {
+:root[data-theme] .herta-chat-recycle + .herta-sidebar-foot {
   margin-top: 0;
 }
 
 /* Row actions: hidden until the row is hovered, holds focus, or its menu is
    open; always shown where nothing can hover. The chat row's ··· takes the
    place of its time while shown. */
-:root[data-appearance="observatory"] .herta-chat-row > .herta-chat-row-more {
+:root[data-theme] .herta-chat-row > .herta-chat-row-more {
   position: absolute;
   top: 4px;
   right: 4px;
@@ -205,50 +222,50 @@
   color: var(--herta-muted);
   opacity: 0;
 }
-:root[data-appearance="observatory"] .herta-chat-row:is(:hover, :focus-within) > .herta-chat-row-more,
-:root[data-appearance="observatory"] .herta-chat-row > .herta-chat-row-more[aria-expanded="true"] {
+:root[data-theme] .herta-chat-row:is(:hover, :focus-within) > .herta-chat-row-more,
+:root[data-theme] .herta-chat-row > .herta-chat-row-more[aria-expanded="true"] {
   opacity: 1;
 }
-:root[data-appearance="observatory"] .herta-chat-row .herta-chat-row-time {
+:root[data-theme] .herta-chat-row .herta-chat-row-time {
   min-width: var(--herta-icon-button);
   text-align: right;
 }
-:root[data-appearance="observatory"] :is(.herta-nav-task, .herta-nav-project-row) > :is(.herta-nav-actions, .herta-nav-new) {
+:root[data-theme] :is(.herta-nav-task, .herta-nav-project-row) > :is(.herta-nav-actions, .herta-nav-new) {
   opacity: 0;
 }
-:root[data-appearance="observatory"] :is(.herta-nav-task, .herta-nav-project-row):is(:hover, :focus-within) > :is(.herta-nav-actions, .herta-nav-new),
-:root[data-appearance="observatory"] :is(.herta-nav-task, .herta-nav-project-row) > .herta-nav-actions[open] {
+:root[data-theme] :is(.herta-nav-task, .herta-nav-project-row):is(:hover, :focus-within) > :is(.herta-nav-actions, .herta-nav-new),
+:root[data-theme] :is(.herta-nav-task, .herta-nav-project-row) > .herta-nav-actions[open] {
   opacity: 1;
 }
-:root[data-appearance="observatory"] .herta-nav-project-row:is(:hover, :focus-within) > .herta-nav-new:disabled {
+:root[data-theme] .herta-nav-project-row:is(:hover, :focus-within) > .herta-nav-new:disabled {
   opacity: 0.5;
 }
 @media (hover: hover) {
-  :root[data-appearance="observatory"] .herta-chat-row:is(:hover, :focus-within, :has(> .herta-chat-row-more[aria-expanded="true"])) .herta-chat-row-time {
+  :root[data-theme] .herta-chat-row:is(:hover, :focus-within, :has(> .herta-chat-row-more[aria-expanded="true"])) .herta-chat-row-time {
     opacity: 0;
   }
 }
 @media (hover: none) {
-  :root[data-appearance="observatory"] .herta-chat-history .herta-chat-row > .herta-chat-row-more {
+  :root[data-theme] .herta-chat-history .herta-chat-row > .herta-chat-row-more {
     position: static;
     flex: 0 0 var(--herta-icon-button);
     opacity: 1;
   }
-  :root[data-appearance="observatory"] .herta-project-sidebar :is(.herta-nav-task, .herta-nav-project-row) > :is(.herta-nav-actions, .herta-nav-new) {
+  :root[data-theme] .herta-project-sidebar :is(.herta-nav-task, .herta-nav-project-row) > :is(.herta-nav-actions, .herta-nav-new) {
     opacity: 1;
   }
 }
 @media (prefers-reduced-motion: no-preference) {
-  :root[data-appearance="observatory"]:not([data-motion="off"]) :is(.herta-chat-row-more, .herta-chat-row-time, .herta-nav-actions, .herta-nav-new) {
+  :root[data-theme]:not([data-motion="off"]) :is(.herta-chat-row-more, .herta-chat-row-time, .herta-nav-actions, .herta-nav-new) {
     transition: opacity 120ms var(--herta-ui-ease, ease-out);
   }
 }
 
 /* A removal that waits for the running task keeps its menu row's width. */
-:root[data-appearance="observatory"] .herta-nav-menu > .tooltip-wrap {
+:root[data-theme] .herta-nav-menu > .tooltip-wrap {
   display: flex;
 }
-:root[data-appearance="observatory"] .herta-project-sidebar .herta-nav-menu button[aria-disabled="true"] {
+:root[data-theme] .herta-project-sidebar .herta-nav-menu button[aria-disabled="true"] {
   opacity: 0.5;
   cursor: not-allowed;
 }

@@ -140,7 +140,6 @@ describe("project sidebar pure navigation interactions", () => {
     expect(menu).toHaveAttribute("open");
   });
   it("reverts the menu entrance immediately when its details closes", async () => {
-    document.documentElement.dataset.appearance = "observatory";
     document.documentElement.dataset.motion = "system";
     vi.stubGlobal("matchMedia", () => ({ matches: true, addEventListener() {}, removeEventListener() {} }));
     const view = render(<ProjectSidebar {...fixture()} />);
@@ -154,7 +153,6 @@ describe("project sidebar pure navigation interactions", () => {
     expect(panel.style.transform).toBe("");
     view.unmount();
     vi.unstubAllGlobals();
-    delete document.documentElement.dataset.appearance;
     delete document.documentElement.dataset.motion;
   });
   it("keeps only one menu open and closes after selecting an action", async () => {
@@ -338,7 +336,6 @@ describe("project sidebar pure navigation interactions", () => {
 
 describe("project sidebar menu motion (R54)", () => {
   it("ends a menu's running entrance when the sidebar unmounts", () => {
-    document.documentElement.dataset.appearance = "observatory";
     document.documentElement.dataset.motion = "system";
     vi.stubGlobal("matchMedia", (query: string) => ({
       matches: query.includes("no-preference"),
@@ -363,7 +360,6 @@ describe("project sidebar menu motion (R54)", () => {
       expect(panel.style.opacity).toBe("");
     } finally {
       vi.unstubAllGlobals();
-      delete document.documentElement.dataset.appearance;
       delete document.documentElement.dataset.motion;
     }
   });
@@ -371,7 +367,6 @@ describe("project sidebar menu motion (R54)", () => {
 
 describe("project sidebar row entrance (R74)", () => {
   it("slides in a new task or project, never the list on load, an expansion or a pin", () => {
-    document.documentElement.dataset.appearance = "observatory";
     document.documentElement.dataset.motion = "system";
     vi.stubGlobal("matchMedia", (query: string) => ({
       matches: query.includes("no-preference"),
@@ -424,7 +419,6 @@ describe("project sidebar row entrance (R74)", () => {
     } finally {
       from.mockRestore();
       vi.unstubAllGlobals();
-      delete document.documentElement.dataset.appearance;
       delete document.documentElement.dataset.motion;
     }
   });

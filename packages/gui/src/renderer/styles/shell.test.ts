@@ -126,7 +126,6 @@ const OLD_LAYERS = [
   "styles/round-two.css",
   "styles/round-three.css",
   "styles/round-ten.css",
-  "styles/observatory.css",
   "styles/conversation.css",
   "styles/herta-chat.css",
   "components/project-sidebar.css",
@@ -136,7 +135,11 @@ const OLD_LAYERS = [
 // bar; both sidebars share one frame (plan section 7).
 describe("one top bar for both areas (R161)", () => {
   it("is 48px, the shell's first row, and the only bar left", () => {
-    expect(rule(":root")?.body).toMatch(/--herta-topbar-height:\s*48px;/);
+    // R165: root tokens live in tokens.css.
+    const tokens = rules(css("styles/tokens.css")).find(
+      (r) => r.selector === ":root",
+    );
+    expect(tokens?.body).toMatch(/--herta-topbar-height:\s*48px;/);
     expect(css("styles/round-two.css")).toMatch(
       /grid-template-rows:\s*var\(--herta-topbar-height\) minmax\(0, 1fr\);/,
     );
@@ -162,12 +165,12 @@ describe("one top bar for both areas (R161)", () => {
   });
 
   it("drags the window by its empty parts only, and gives the window buttons its height", () => {
-    const bar = rule(':root[data-appearance="observatory"] .herta-topbar');
+    const bar = rule(":root[data-theme] .herta-topbar");
     expect(bar?.body).toMatch(/-webkit-app-region:\s*drag;/);
     expect(bar?.body).toMatch(/grid-row:\s*1;/);
     expect(
       rule(
-        ':root[data-appearance="observatory"] .herta-topbar :is(button, [role="tab"], a, input, select)',
+        ':root[data-theme] .herta-topbar :is(button, [role="tab"], a, input, select)',
       )?.body,
     ).toMatch(/-webkit-app-region:\s*no-drag;/);
     expect(rule(".window-controls, .window-controls__btn")?.body).toMatch(
@@ -186,8 +189,8 @@ describe("one top bar for both areas (R161)", () => {
 
 describe("the two sidebars share one frame (R161)", () => {
   const HIDES = [
-    ':root[data-appearance="observatory"] .herta-chat-row > .herta-chat-row-more',
-    ':root[data-appearance="observatory"] :is(.herta-nav-task, .herta-nav-project-row) > :is(.herta-nav-actions, .herta-nav-new)',
+    ":root[data-theme] .herta-chat-row > .herta-chat-row-more",
+    ":root[data-theme] :is(.herta-nav-task, .herta-nav-project-row) > :is(.herta-nav-actions, .herta-nav-new)",
   ];
   const reveals = (target: RegExp) =>
     SHELL.filter((r) => /opacity:\s*1;/.test(r.body)).flatMap((r) =>
@@ -268,16 +271,12 @@ describe("the two sidebars share one frame (R161)", () => {
   });
 
   it("keeps Settings at the foot, with the chat's recycle bin just above it", () => {
-    const foot =
-      rule(':root[data-appearance="observatory"] .herta-sidebar-foot')?.body ??
-      "";
+    const foot = rule(":root[data-theme] .herta-sidebar-foot")?.body ?? "";
     expect(foot).toMatch(/position:\s*sticky;/);
     expect(foot).toMatch(/bottom:\s*0;/);
     expect(foot).toMatch(/margin:\s*auto /);
     expect(
-      rule(
-        ':root[data-appearance="observatory"] .herta-chat-recycle + .herta-sidebar-foot',
-      )?.body,
+      rule(":root[data-theme] .herta-chat-recycle + .herta-sidebar-foot")?.body,
     ).toMatch(/margin-top:\s*0;/);
   });
 
@@ -288,9 +287,6 @@ describe("the two sidebars share one frame (R161)", () => {
     expect(css("components/project-sidebar.css")).not.toMatch(
       /opacity:\s*0\.45/,
     );
-    const observatory = css("styles/observatory.css");
-    expect(observatory).not.toContain(".herta-sidebar > button");
-    expect(observatory).not.toContain(".herta-chat-history > .herta-chat-new");
     expect(css("styles/round-three.css")).not.toContain(
       ".herta-sidebar > button",
     );

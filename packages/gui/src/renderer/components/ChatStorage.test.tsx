@@ -127,3 +127,20 @@ it("says so when the chat cannot be read at all", async () => {
   expect((await screen.findByText("聊天记录暂不可用，无法读取存储空间。")).getAttribute("role")).toBe("alert");
   expect(mock.bridge.manageHertaChat).not.toHaveBeenCalled();
 });
+it("is card rows like the other Settings pages: explanations behind a row's ?, safety notes on the page (R165)", () => {
+  const { container } = render(<ChatStorage usage={usage()} busy={false} onRefresh={async () => true} onCleanup={async () => null} />);
+  const titles = [...container.querySelectorAll(".settings-row-title")].map((p) => p.firstChild?.textContent);
+  // The four rows, then one per quarantine batch (titled by its local time).
+  expect(titles.slice(0, 4)).toEqual(["聊天记录", "图片库", "统计时间", "图片引用检查"]);
+  expect(titles).toHaveLength(5);
+  expect(screen.getByRole("progressbar", { name: "聊天记录用量" })).toBeTruthy();
+  // The scope sentence and the image count are the "?" text, not page paragraphs.
+  const scope = screen.getByRole("button", { name: "说明：统计时间" });
+  expect(scope).toHaveAccessibleDescription(/不含记忆和备份/);
+  expect(screen.getByRole("button", { name: "说明：图片库" })).toHaveAccessibleDescription(/图片库保存了 3 个独立图片文件/);
+  expect(screen.getByRole("button", { name: "说明：图片引用检查" })).toHaveAccessibleDescription(/已检查 1 份相邻自动备份/);
+  // What decides an action stays visible: the count to clean and the quarantine's restore.
+  expect(screen.getByText(/未找到引用：2 张/).closest(".settings-hint-bubble")).toBeNull();
+  expect(screen.getByRole("button", { name: "恢复" })).toBeTruthy();
+  expect(screen.getByText("隔离区")).toBeTruthy();
+});

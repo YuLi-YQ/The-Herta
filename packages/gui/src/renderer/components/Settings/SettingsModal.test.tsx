@@ -184,7 +184,6 @@ it("lists the shortcuts as a table and keeps About to rows (R164)", async () => 
 });
 
 it("fades the pane in when a section is picked, but not on opening (R73)", async () => {
-  document.documentElement.dataset.appearance = "observatory";
   document.documentElement.dataset.motion = "system";
   vi.stubGlobal("matchMedia", (query: string) => ({ matches: query.includes("no-preference"), media: query, addEventListener: () => undefined, removeEventListener: () => undefined }));
   const from = vi.spyOn(gsap, "from");
@@ -199,7 +198,6 @@ it("fades the pane in when a section is picked, but not on opening (R73)", async
     expect(from.mock.calls.find(([target]) => target === pane)?.[1]).toMatchObject({ opacity: 0 });
   } finally {
     vi.unstubAllGlobals();
-    delete document.documentElement.dataset.appearance;
     delete document.documentElement.dataset.motion;
   }
 });

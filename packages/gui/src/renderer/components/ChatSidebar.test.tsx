@@ -130,12 +130,10 @@ describe("ChatSidebar motion (R54)", () => {
   afterEach(() => {
     vi.restoreAllMocks();
     vi.unstubAllGlobals();
-    delete document.documentElement.dataset.appearance;
     delete document.documentElement.dataset.motion;
   });
 
   it("slides in a chat created while the list is open, never the list on load or a pinned move", () => {
-    document.documentElement.dataset.appearance = "observatory";
     document.documentElement.dataset.motion = "system";
     vi.stubGlobal("matchMedia", (query: string) => ({
       matches: query.includes("no-preference"),

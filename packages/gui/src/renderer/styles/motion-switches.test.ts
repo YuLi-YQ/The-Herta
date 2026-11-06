@@ -62,14 +62,12 @@ describe("text surfacing stays behind the same switches (R71)", () => {
     }
   });
 
-  it("guards every text animation by the observatory appearance and the in-app switch", () => {
+  it("guards every text animation by the themed root and the in-app switch", () => {
     const rules = allowed
       .split("}")
       .filter((rule) => /herta-text-rise|animation-delay/.test(rule));
     expect(rules.length).toBeGreaterThan(0);
     for (const rule of rules)
-      expect(rule).toContain(
-        ':root[data-appearance="observatory"]:not([data-motion="off"])',
-      );
+      expect(rule).toContain(':root[data-theme]:not([data-motion="off"])');
   });
 });

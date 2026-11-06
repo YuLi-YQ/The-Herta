@@ -146,7 +146,7 @@ describe("the action row under a message (R160)", () => {
       (r) =>
         r.media === "" &&
         r.selector ===
-          ':root[data-appearance="observatory"] :is(.herta-transcript > article, .herta-chat-message)',
+          ':root[data-theme] :is(.herta-transcript > article, .herta-chat-message)',
     );
     expect(host?.body).toMatch(/position:\s*relative/);
   });
@@ -227,7 +227,6 @@ describe("the action row under a message (R160)", () => {
 
   it("has one home: the older layers no longer style the row", () => {
     for (const name of [
-      "styles/interaction.css",
       "styles/conversation.css",
       "styles/round-ten.css",
       "components/message-content.css",

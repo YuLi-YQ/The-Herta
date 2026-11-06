@@ -2,38 +2,38 @@
    permission/trace controls and chat's memory/context remain separate features.
    Both columns are min(960px, canvas - 2*gutter). Native 8px scrollbars reserve
    8px on each edge; the scroller's remaining gutter is therefore gutter - 8px. */
-:root[data-appearance="observatory"] .herta-shell {
+:root[data-theme] .herta-shell {
   --herta-composer-height: 80px;
   --herta-composer-min-height: 66px;
 }
-:root[data-appearance="observatory"] .herta-chat-body {
+:root[data-theme] .herta-chat-body {
   grid-template-columns: calc(var(--herta-sidebar-width) + 1px) minmax(0, 1fr);
 }
-:root[data-appearance="observatory"] .herta-chat-body.is-collapsed {
+:root[data-theme] .herta-chat-body.is-collapsed {
   grid-template-columns: minmax(0, 1fr);
 }
-:root[data-appearance="observatory"] :is(.herta-content, .herta-chat-messages) {
+:root[data-theme] :is(.herta-content, .herta-chat-messages) {
   scrollbar-width: auto;
   scrollbar-color: auto;
   scrollbar-gutter: stable both-edges;
   padding: 28px calc(var(--herta-content-gutter) - 8px) 24px;
 }
-:root[data-appearance="observatory"] :is(.herta-content, .herta-chat-messages, .herta-chat-history, .herta-chat-memory)::-webkit-scrollbar {
+:root[data-theme] :is(.herta-content, .herta-chat-messages, .herta-chat-history, .herta-chat-memory)::-webkit-scrollbar {
   width: 8px;
   height: 8px;
 }
-:root[data-appearance="observatory"] :is(.herta-content, .herta-chat-messages, .herta-chat-history, .herta-chat-memory)::-webkit-scrollbar-thumb {
+:root[data-theme] :is(.herta-content, .herta-chat-messages, .herta-chat-history, .herta-chat-memory)::-webkit-scrollbar-thumb {
   background: var(--herta-border);
   border-radius: 8px;
 }
-:root[data-appearance="observatory"] :is(.herta-transcript, .herta-chat-messages > [data-entrance], .herta-chat-empty) {
+:root[data-theme] :is(.herta-transcript, .herta-chat-messages > [data-entrance], .herta-chat-empty) {
   width: 100%;
   max-width: var(--herta-content-width);
   margin-inline: auto;
 }
 /* Messages themselves (spacing, the user's bubble, names and the action row
    under each) are styled in messages.css (R160). */
-:root[data-appearance="observatory"] .herta-chat-conversation > footer {
+:root[data-theme] .herta-chat-conversation > footer {
   flex-shrink: 0;
   width: calc(100% - 2 * var(--herta-content-gutter));
   max-width: var(--herta-content-width);
@@ -42,7 +42,7 @@
   border: 0;
   background: var(--herta-bg);
 }
-:root[data-appearance="observatory"] :is(.herta-composer-box, .herta-chat-composer) {
+:root[data-theme] :is(.herta-composer-box, .herta-chat-composer) {
   position: relative;
   font-size: 14px;
   padding: 12px;
@@ -53,19 +53,19 @@
 }
 /* Anchor the model menus to the shared input box, not the variable-width model
    label. The 36px send action otherwise pushes a 320px menu off a narrow edge. */
-:root[data-appearance="observatory"] .composer-model-picker {
+:root[data-theme] .composer-model-picker {
   position: static;
 }
-:root[data-appearance="observatory"] .composer-model-popover {
+:root[data-theme] .composer-model-popover {
   right: 12px;
   bottom: calc(100% + 8px);
   width: min(320px, calc(100% - 24px));
   max-width: calc(100vw - 48px);
 }
-:root[data-appearance="observatory"] :is(.herta-composer-box, .herta-chat-composer):focus-within {
+:root[data-theme] :is(.herta-composer-box, .herta-chat-composer):focus-within {
   border-color: var(--herta-control);
 }
-:root[data-appearance="observatory"] :is(.herta-composer-box, .herta-chat-composer) > textarea {
+:root[data-theme] :is(.herta-composer-box, .herta-chat-composer) > textarea {
   display: block;
   width: 100%;
   min-height: var(--herta-composer-min-height);
@@ -80,20 +80,20 @@
   line-height: 1.65;
   resize: vertical;
 }
-:root[data-appearance="observatory"] :is(.herta-composer-box, .herta-chat-composer) > textarea:focus-visible {
+:root[data-theme] :is(.herta-composer-box, .herta-chat-composer) > textarea:focus-visible {
   outline: none;
 }
-:root[data-appearance="observatory"] :is(.herta-composer-controls, .herta-chat-controls, .herta-chat-send-group) {
+:root[data-theme] :is(.herta-composer-controls, .herta-chat-controls, .herta-chat-send-group) {
   gap: 4px;
   margin-top: 0;
   align-items: center;
 }
-:root[data-appearance="observatory"] :is(.herta-composer-controls, .herta-chat-controls) {
+:root[data-theme] :is(.herta-composer-controls, .herta-chat-controls) {
   padding: 4px;
   font-size: 12px;
 }
 /* R162: the icon tools of the row are styled once, in composer.css. */
-:root[data-appearance="observatory"] :is(.herta-composer-controls .herta-send-action, .herta-chat-send-group > .herta-chat-send, .herta-chat-send-group > .herta-chat-stop) {
+:root[data-theme] :is(.herta-composer-controls .herta-send-action, .herta-chat-send-group > .herta-chat-send, .herta-chat-send-group > .herta-chat-stop) {
   flex-shrink: 0;
   width: 36px;
   height: 36px;
@@ -107,19 +107,19 @@
 /* The two sidebars use the same temporary navigation shelf below the top bar
    on small displays. The toggle stays exposed; wide-window preferences survive. */
 @media (max-width: 600px) {
-  :root[data-appearance="observatory"] .herta-shell[data-mode="workbench"] {
+  :root[data-theme] .herta-shell[data-mode="workbench"] {
     grid-template-columns: minmax(0, 1fr);
   }
-  :root[data-appearance="observatory"] .herta-main {
+  :root[data-theme] .herta-main {
     grid-column: 1;
   }
-  :root[data-appearance="observatory"] .herta-resizer {
+  :root[data-theme] .herta-resizer {
     display: none;
   }
-  :root[data-appearance="observatory"] .herta-chat-body {
+  :root[data-theme] .herta-chat-body {
     grid-template-columns: minmax(0, 1fr);
   }
-  :root[data-appearance="observatory"] :is(.herta-sidebar, .herta-chat-history) {
+  :root[data-theme] :is(.herta-sidebar, .herta-chat-history) {
     position: fixed;
     top: var(--herta-topbar-height);
     bottom: 0;
@@ -132,11 +132,11 @@
   }
 }
 @media (max-height: 720px) {
-  :root[data-appearance="observatory"] .herta-shell {
+  :root[data-theme] .herta-shell {
     --herta-composer-height: 56px;
     --herta-composer-min-height: 56px;
   }
-  :root[data-appearance="observatory"] :is(.herta-content, .herta-chat-messages) {
+  :root[data-theme] :is(.herta-content, .herta-chat-messages) {
     padding-top: 16px;
     padding-bottom: 12px;
   }

@@ -56,7 +56,7 @@ function allSheets(): { name: string; text: string }[] {
         out.push({ name: `${dir}/${f}`, text: read(`${dir}/${f}`) });
   return out;
 }
-const P = ':root[data-appearance="observatory"]';
+const P = ":root[data-theme]";
 const cards = () => rules(read("styles/cards.css"));
 const rule = (selector: string) => {
   const found = cards().find((r) => r.selector === selector);

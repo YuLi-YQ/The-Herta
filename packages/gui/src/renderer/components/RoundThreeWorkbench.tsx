@@ -2368,9 +2368,13 @@ export function RoundThreeWorkbench(): JSX.Element {
                   </p>
                 </details>
               )}
+              {/* R165: some failure messages already promise no tool re-run;
+                  the promise is said once, here or in the message. */}
               {visibleFailure?.action === "retry" && (
                 <p>
-                  草稿保留，确认连接后可再次发送；不会重复执行工具。
+                  {visibleFailure.message.includes("不会重复执行工具")
+                    ? "草稿保留，确认连接后可再次发送。"
+                    : "草稿保留，确认连接后可再次发送；不会重复执行工具。"}
                 </p>
               )}
             </section>

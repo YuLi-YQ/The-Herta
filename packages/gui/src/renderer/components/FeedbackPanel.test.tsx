@@ -23,7 +23,6 @@ const environment: FeedbackEnvironment = {
   version: "0.8.10",
   system: { platform: "win32", release: "10.0.26200", arch: "x64" },
   theme: "dark",
-  appearance: "observatory",
   motion: "system",
   reducedMotion: true,
   language: "follow",
@@ -48,7 +47,6 @@ const ENVIRONMENT = [
   "- 应用版本：0.8.10",
   "- 系统：Windows 11（10.0.26200）· x64",
   "- 界面主题：深紫 · 星间书房",
-  "- 界面风格：星间书房",
   "- 界面动效：跟随系统 · 轻量动效（系统已开启“减少动态效果”）",
   "- 对话语言：跟随界面语言",
 ].join("\n");

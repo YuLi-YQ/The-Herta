@@ -25,7 +25,7 @@ function rule(sheet: string, selector: string): string {
 // label (差分协处理器 and the like carry meaning). One rule in messages.css.
 describe("message name labels (R73, R160)", () => {
   const NAMES =
-    ':root[data-appearance="observatory"] :is(.herta-transcript > article:is(.herta-user, .herta-reply), .herta-chat-message) > strong';
+    ':root[data-theme] :is(.herta-transcript > article:is(.herta-user, .herta-reply), .herta-chat-message) > strong';
 
   it("hides 你 and 黑塔 from sight only, in both conversation hosts", () => {
     const sheet = css("messages.css");
@@ -49,7 +49,7 @@ describe("message name labels (R73, R160)", () => {
   it("shares the user's bubble treatment across both conversation hosts", () => {
     const body = rule(
       css("messages.css"),
-      ':root[data-appearance="observatory"] :is(.herta-transcript > article.herta-user, .herta-chat-message.is-user)',
+      ':root[data-theme] :is(.herta-transcript > article.herta-user, .herta-chat-message.is-user)',
     );
     expect(body).toContain(
       "border-radius: 16px 16px 4px 16px",

@@ -722,7 +722,6 @@ it("keeps pending files with their chat across a switch until that chat sends th
  await waitFor(()=>expect(screen.queryByRole("button",{name:"查看 plan.pdf"})).not.toBeInTheDocument());
 });
 it("lands a switched-to chat on its newest line, then brings the messages in view in one by one (R71)", async () => {
- document.documentElement.dataset.appearance = "observatory";
  document.documentElement.dataset.motion = "system";
  vi.stubGlobal("matchMedia", (query: string) => ({ matches: query.includes("no-preference"), media: query, addEventListener: () => undefined, removeEventListener: () => undefined }));
  const box = vi.spyOn(HTMLElement.prototype, "getBoundingClientRect").mockReturnValue({ top: 0, bottom: 40, height: 40, left: 0, right: 100, width: 100, x: 0, y: 0, toJSON: () => ({}) } as DOMRect);
@@ -745,7 +744,6 @@ it("lands a switched-to chat on its newest line, then brings the messages in vie
   from.mockRestore();
   box.mockRestore();
   vi.unstubAllGlobals();
-  delete document.documentElement.dataset.appearance;
   delete document.documentElement.dataset.motion;
  }
 });

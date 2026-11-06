@@ -2,7 +2,7 @@ import { gsap } from "gsap";
 import { type RefObject, useLayoutEffect, useRef } from "react";
 
 /**
- * Entrance motion for the observatory appearance, driven by GSAP (R46).
+ * Entrance motion, driven by GSAP (R46).
  *
  * The rules follow the shared feedback layer in motion.css: the in-app "off"
  * switch and the OS reduce-motion request
@@ -15,8 +15,9 @@ import { type RefObject, useLayoutEffect, useRef } from "react";
 export function motionAllowed(): boolean {
   if (typeof document === "undefined") return false;
   const root = document.documentElement;
-  if (root.dataset.appearance !== "observatory" || root.dataset.motion === "off")
-    return false;
+  // R165: one appearance since R133; only the in-app switch and the OS
+  // request decide.
+  if (root.dataset.motion === "off") return false;
   return (
     typeof window.matchMedia === "function" &&
     window.matchMedia("(prefers-reduced-motion: no-preference)").matches
@@ -24,8 +25,8 @@ export function motionAllowed(): boolean {
 }
 
 /**
- * Calls `stop` when motion stops being allowed — the in-app switch, the
- * appearance or the OS reduce-motion request changing on its own, with no
+ * Calls `stop` when motion stops being allowed — the in-app switch or the
+ * OS reduce-motion request changing on its own, with no
  * new message to re-run an effect (R60). One observer and one media listener
  * serve every subscriber and are removed with the last one. Returns the
  * unsubscribe.
@@ -45,7 +46,7 @@ export function onMotionStopped(stop: () => void): () => void {
         : new MutationObserver(notify);
     observer?.observe(document.documentElement, {
       attributes: true,
-      attributeFilter: ["data-motion", "data-appearance"],
+      attributeFilter: ["data-motion"],
     });
     const media =
       typeof window.matchMedia === "function"

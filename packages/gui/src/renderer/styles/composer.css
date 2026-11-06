@@ -5,6 +5,29 @@
    stays under the box: what used to sit there opens from those two icons.
    Loaded after shell.css; each rule here is the only one for its property. */
 
+/* The 续聊范围 popover rules came from observatory.css (the R133 unified look), folded in here in
+   R165 at the head of the file, closest to its old place in the cascade. */
+:root[data-theme] .herta-chat-context > div::-webkit-scrollbar{width:8px;height:8px}
+:root[data-theme] .herta-chat-context > div::-webkit-scrollbar-thumb{background:var(--herta-border);border-radius:8px}
+:root[data-theme] .herta-chat-context[open] > div{box-sizing:border-box;box-shadow:var(--herta-ui-shadow)}
+/* From interaction.css (R165): */
+/* Editing should not need a resize gesture. Chromium sizes content natively,
+   keeping the selection/IME node intact; the fixed-height rule remains a
+   fallback for other hosts. Width stays fixed and long drafts scroll at a cap. */
+@supports (field-sizing: content) {
+  :root[data-theme] :is(.herta-composer-box, .herta-chat-composer) > textarea {
+    field-sizing: content;
+    height: auto;
+    min-height: var(--herta-composer-height);
+    max-height: min(25vh, 240px);
+    resize: none;
+    overflow-y: auto;
+  }
+}
+
+/* The action row under a message (hidden until hover or keyboard focus, never
+   a hidden tab stop) moved to messages.css in R160. */
+
 /* Icon tools: a 32px target around a 17px line icon, no border, a light
    ground on hover. A switch that is on is drawn pressed. */
 :root .herta-shell :is(.herta-composer-controls, .herta-chat-controls) .herta-composer-tool {

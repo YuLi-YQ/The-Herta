@@ -165,13 +165,6 @@
   border-radius: 10px;
   background: var(--herta-panel);
 }
-.provider-setup-steps {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 8px 26px;
-  padding-left: 20px;
-  color: var(--herta-secondary);
-}
 .provider-list li {
   display: grid;
   grid-template-columns: minmax(0, 1fr) auto auto;
@@ -212,11 +205,6 @@
 .provider-advanced {
   margin: 14px 0;
   min-width: 0;
-}
-.provider-advanced > summary {
-  color: var(--herta-secondary);
-  cursor: pointer;
-  margin-bottom: 10px;
 }
 .provider-field > small {
   color: var(--herta-muted);

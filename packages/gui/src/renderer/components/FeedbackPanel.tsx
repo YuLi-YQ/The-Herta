@@ -5,7 +5,6 @@ import type {
   SystemInfo,
   ThemePref,
 } from "../ipc/bridge-types.js";
-import { type Appearance, appearance } from "../lib/appearance.js";
 import { type MotionPreference, motionPreference } from "../lib/motion.js";
 import { themePref } from "../lib/theme.js";
 import { Icon } from "./Icon.js";
@@ -53,7 +52,6 @@ export interface FeedbackEnvironment {
   readonly version: string | null;
   readonly system: SystemInfo | null;
   readonly theme: ThemePref;
-  readonly appearance: Appearance;
   readonly motion: MotionPreference;
   /** The system asks for reduced motion, which keeps the motion off whatever the choice. */
   readonly reducedMotion: boolean;
@@ -69,9 +67,6 @@ const THEME_WORDS: Record<ThemePref, string> = {
   dark: "深紫 · 星间书房",
   light: "浅色 · 白昼书房",
   system: "跟随系统",
-};
-const APPEARANCE_WORDS: Record<Appearance, string> = {
-  observatory: "星间书房",
 };
 const MOTION_WORDS: Record<MotionPreference, string> = {
   system: "跟随系统 · 轻量动效",
@@ -169,7 +164,6 @@ export function environmentLines(env: FeedbackEnvironment): FeedbackLine[] {
     { label: "应用版本", value: env.version ?? UNKNOWN },
     { label: "系统", value: describeSystem(env.system) },
     { label: "界面主题", value: THEME_WORDS[env.theme] ?? UNKNOWN },
-    { label: "界面风格", value: APPEARANCE_WORDS[env.appearance] ?? UNKNOWN },
     {
       label: "界面动效",
       value: `${MOTION_WORDS[env.motion] ?? UNKNOWN}${env.reducedMotion ? "（系统已开启“减少动态效果”）" : ""}`,
@@ -351,7 +345,6 @@ export function FeedbackPanel({
     setEnvironment(null);
     const local = {
       theme: themePref(),
-      appearance: appearance(),
       motion: motionPreference(),
       reducedMotion:
         typeof window.matchMedia === "function" &&

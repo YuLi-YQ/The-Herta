@@ -11,7 +11,7 @@
   font-style: normal;
   font-display: swap;
 }
-:root[data-appearance="observatory"]
+:root[data-theme]
   :is(
     .herta-welcome-copy :is(h1, h2),
     .herta-chat-empty :is(h1, h2),
@@ -22,6 +22,6 @@
   font-family: "Herta Display", "Segoe UI Variable", "Microsoft YaHei UI", sans-serif;
   font-weight: 600;
 }
-:root[data-appearance="observatory"] :is(.herta-welcome-copy :is(h1, h2), .herta-chat-empty :is(h1, h2)) {
+:root[data-theme] :is(.herta-welcome-copy :is(h1, h2), .herta-chat-empty :is(h1, h2)) {
   letter-spacing: 0.02em;
 }

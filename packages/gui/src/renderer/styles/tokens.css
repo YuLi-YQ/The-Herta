@@ -1,7 +1,9 @@
-/* R160 (F12): the redesign's size scale. Colours stay the observatory values
-   (observatory.css); this file names sizes so new rules stop inventing their
-   own numbers, and gives the shared hint pill its surface. Each token is
-   defined here once; R165 moves the remaining layers onto it. */
+/* R165: every root token in one place. Sizes are the R160 scale; colours are
+   the observatory palette (dark) and its white-grey light theme, unchanged in
+   value - only gathered here from reference-ux, atelier-baseline, round-two,
+   observatory and shell, each with the value that won before (see R165 report).
+   Old upstream names (--ink, --muted, --panel-solid, ...) stay as aliases while
+   older rules still read them. */
 :root {
   --herta-radius-xs: 6px;
   --herta-radius-sm: 10px;
@@ -29,14 +31,136 @@
   --herta-mono: "Maple Mono", "Cascadia Code", Consolas, monospace;
   /* Read by reference-ux.css but never defined before R160. */
   --mono: var(--herta-mono);
+  /* ── Motion vocabulary (2026-07-11) ────────────────────────────────────
+     Shared easing + duration tokens. Every migrated rule keeps its exact
+     previous computed value (pure aliasing; the one exception: two
+     near-duplicate `.2,.8,.2,1` curves were normalized onto the signature
+     curve — imperceptible at their 200ms durations). New animation work
+     picks from these instead of minting new magic numbers. Duration bands
+     for new work: ~120–180ms micro (hovers, small fades), ~200–320ms
+     standard (panel enters/exits), 400–800ms signature morphs. Durations
+     NOT tokenized below are deliberate one-off tunings or are mirrored by
+     JS timing constants — do not force-fit them onto tokens. */
+  --ease-signature: cubic-bezier(0.2, 0.85, 0.2, 1);
+  --app-bg-bloom: none;
+  --herta-content-width: 880px;
+  --herta-content-gutter: 24px;
+  --herta-ui-fast: 120ms;
+  --herta-ui-ease: cubic-bezier(.2,.8,.2,1);
+  /* Keep the settings surfaces on the same lightness steps as the workbench. */
+  --ink: var(--herta-text);
+  --muted: var(--herta-secondary);
+  --muted-strong: var(--herta-secondary);
+  --panel-solid: var(--herta-panel);
+  --nav-bg: var(--herta-sidebar);
+  --hairline: var(--herta-border);
+  --soft-gray: var(--herta-elevated);
+  --herta-topbar-height: 48px;
+  /* Switches and focus rings of the upstream layer. Its light value was the
+     upstream blue (#4d86ff), the one blue thing in a purple/white-grey UI
+     (R164 fixed it inside Settings); R165: the theme's accent everywhere. */
+  --banzhuan-led: var(--herta-accent);
+}
+:root[data-theme="dark"] {
   /* The hint pill: a raised panel in the dark theme, ink on paper inverted
      in the light one. Both reuse existing theme colours. */
   --herta-tooltip-bg: var(--herta-elevated);
   --herta-tooltip-fg: var(--herta-text);
   --herta-tooltip-border: var(--herta-border);
+  --ink-a05: rgba(226,236,246,.05);
+  --ink-a06: rgba(226,236,246,.06);
+  --ink-a09: rgba(226,236,246,.09);
+  --ink-a13: rgba(226,236,246,.13);
+  --ink-a22: rgba(226,236,246,.22);
+  --glass-a50: rgba(18,24,31,.5);
+  --glass-a82: rgba(18,24,31,.82);
+  --backdrop: rgba(0,0,0,.4);
+  --ink-a11: rgba(226,236,246,.11);
+  color-scheme: dark;
+  --shell: #121016;
+  --panel: #1e1925;
+  --app-bg: #121016;
+  --accent-deep: #ddc7ff;
+  --ink-inverse: #21132f;
+  --surface-pop: #292132;
+  --track: #7b6b8a;
+  --wc-ink: #f0ecf5;
+  --herta-success: #8bccae;
+  --herta-warning: #e5be78;
+  --herta-error: #f39aa7;
+  --herta-bg: #101015;
+  --herta-sidebar: #14131a;
+  --herta-panel: #1b1922;
+  --herta-elevated: #25222e;
+  --herta-hover: #2e2a38;
+  --herta-border: #302c39;
+  --herta-control: #6d627b;
+  --herta-text: #f0edf7;
+  --herta-secondary: #c5bdcf;
+  --herta-muted: #aea4bc;
+  --herta-accent: #bda3e7;
+  --herta-focus: #dac9fa;
+  --herta-on-accent: #241636;
+  --herta-gold: #cfb885;
+  --herta-ui-shadow: 0 8px 24px -12px #0005;
 }
 :root[data-theme="light"] {
   --herta-tooltip-bg: var(--herta-text);
   --herta-tooltip-fg: var(--herta-bg);
   --herta-tooltip-border: transparent;
+  --shell: rgba(250,252,253,.88);
+  --panel: rgba(255,255,255,.72);
+  /* step text, shimmer base */
+  --ink-inverse: #fff;
+  /* text on ink/accent surfaces */
+  --surface-pop: #fff;
+  /* Ink at alpha — hairlines, washes, scrims (flip with the ink). */
+  --ink-a05: rgba(17,20,23,.05);
+  --ink-a06: rgba(17,20,23,.06);
+  --ink-a09: rgba(17,20,23,.09);
+  --ink-a13: rgba(17,20,23,.13);
+  --ink-a22: rgba(17,20,23,.22);
+  /* White glass at alpha — frosted surfaces and highlights. */
+  --glass-a50: rgba(255,255,255,.5);
+  --glass-a82: rgba(255,255,255,.82);
+  /* Composer surface — shared with .connect-morph-clone, which must start
+     pixel-identical to the composer. Was var(--glass-a62); split out
+     (2026-07-18) so dark can lift the composer off the backdrop without
+     moving the whole glass ladder. Light value preserved exactly. */
+  --track: #cdd3d9;
+  /* toggle off-track */
+  --backdrop: rgba(16, 24, 32, .10);
+  /* modal scrim */
+  --wc-ink: #1d3a44;
+  /* settings nav active */
+  --ink-a11: rgba(17,20,23,.11);
+  color-scheme: light;
+  --app-bg: #fff;
+  --accent-deep: #5a3984;
+  --herta-success: #226d48;
+  --herta-warning: #865914;
+  --herta-error: #b12d48;
+  --herta-bg: #fff;
+  --herta-sidebar: #f7f7f8;
+  --herta-panel: #fbfafc;
+  --herta-elevated: #f0eef3;
+  --herta-hover: #e9e6ee;
+  --herta-border: #e2dfe7;
+  --herta-control: #958b9f;
+  --herta-text: #272131;
+  --herta-secondary: #635b6d;
+  --herta-muted: #72697e;
+  --herta-accent: #705092;
+  --herta-focus: #705092;
+  --herta-on-accent: #fff;
+  --herta-gold: #896b39;
+  --herta-ui-shadow: 0 8px 24px -12px #21182e20;
+}
+@media (prefers-reduced-motion: reduce) {
+  :root[data-theme="dark"] {
+    --herta-ui-fast: 0ms;
+  }
+  :root[data-theme="light"] {
+    --herta-ui-fast: 0ms;
+  }
 }

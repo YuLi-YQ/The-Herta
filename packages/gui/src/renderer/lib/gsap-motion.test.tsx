@@ -12,7 +12,6 @@ import {
 } from "./gsap-motion.js";
 
 function allowMotion(noPreference = true): void {
-  document.documentElement.dataset.appearance = "observatory";
   document.documentElement.dataset.motion = "system";
   vi.stubGlobal("matchMedia", (query: string) => ({
     matches: noPreference && query.includes("no-preference"),
@@ -25,21 +24,17 @@ function allowMotion(noPreference = true): void {
 afterEach(() => {
   vi.restoreAllMocks();
   vi.unstubAllGlobals();
-  delete document.documentElement.dataset.appearance;
   delete document.documentElement.dataset.motion;
 });
 
 describe("motionAllowed", () => {
-  it("is on only for the observatory appearance with motion on and no reduce request", () => {
+  it("is on only with motion on and no reduce request (one appearance since R133)", () => {
     expect(motionAllowed()).toBe(false);
     allowMotion();
     expect(motionAllowed()).toBe(true);
     document.documentElement.dataset.motion = "off";
     expect(motionAllowed()).toBe(false);
     allowMotion(false);
-    expect(motionAllowed()).toBe(false);
-    allowMotion();
-    document.documentElement.dataset.appearance = "classic";
     expect(motionAllowed()).toBe(false);
   });
 });
@@ -302,17 +297,7 @@ describe("a motion switch change on its own", () => {
     view.unmount();
   });
 
-  it("stops it when the appearance switches to classic", async () => {
-    allowMotion();
-    const { view, b } = running();
-    document.documentElement.dataset.appearance = "classic";
-    await settle();
-    expect(gsap.getTweensOf(b)).toHaveLength(0);
-    view.unmount();
-  });
-
   it("stops it when the OS asks to reduce motion, and drops its listener on unmount", async () => {
-    document.documentElement.dataset.appearance = "observatory";
     document.documentElement.dataset.motion = "system";
     const media = liveMedia();
     const { view, b } = running();
@@ -355,7 +340,6 @@ describe("a motion switch change on its own", () => {
   });
 
   it("lets go of the shared listener once the last entrance is done", () => {
-    document.documentElement.dataset.appearance = "observatory";
     document.documentElement.dataset.motion = "system";
     const media = liveMedia();
     const menu = document.createElement("div");

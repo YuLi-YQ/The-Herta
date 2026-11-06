@@ -7,7 +7,7 @@
    action. Each rule is written once; the old layers' copies are removed. */
 
 /* ---- The fold row: a 28px line, a chevron that turns, the rest muted ---- */
-:root[data-appearance="observatory"] .herta-fold > summary {
+:root[data-theme] .herta-fold > summary {
   display: flex;
   align-items: center;
   gap: var(--herta-space-2);
@@ -23,67 +23,67 @@
   list-style: none;
   cursor: pointer;
 }
-:root[data-appearance="observatory"] .herta-fold > summary::-webkit-details-marker {
+:root[data-theme] .herta-fold > summary::-webkit-details-marker {
   display: none;
 }
-:root[data-appearance="observatory"] .herta-fold > summary::before,
-:root[data-appearance="observatory"] .herta-fold > summary::after {
+:root[data-theme] .herta-fold > summary::before,
+:root[data-theme] .herta-fold > summary::after {
   content: none;
 }
-:root[data-appearance="observatory"] .herta-fold > summary:hover {
+:root[data-theme] .herta-fold > summary:hover {
   background: var(--herta-hover);
   color: var(--herta-text);
 }
-:root[data-appearance="observatory"] .herta-fold > summary:focus-visible {
+:root[data-theme] .herta-fold > summary:focus-visible {
   outline: 2px solid var(--herta-focus);
   outline-offset: 0;
 }
-:root[data-appearance="observatory"] .herta-fold-mark {
+:root[data-theme] .herta-fold-mark {
   flex: none;
   width: 14px;
   height: 14px;
   transition: transform 120ms var(--herta-ui-ease, ease-out);
 }
-:root[data-appearance="observatory"] .herta-fold[open] > summary > .herta-fold-mark {
+:root[data-theme] .herta-fold[open] > summary > .herta-fold-mark {
   transform: rotate(90deg);
 }
-:root[data-appearance="observatory"] .herta-fold-label {
+:root[data-theme] .herta-fold-label {
   flex: none;
   color: var(--herta-secondary);
   font-weight: 600;
 }
-:root[data-appearance="observatory"] .herta-fold-text {
+:root[data-theme] .herta-fold-text {
   flex: 1 1 auto;
   min-width: 0;
   overflow-wrap: anywhere;
 }
-:root[data-appearance="observatory"] .herta-fold-check {
+:root[data-theme] .herta-fold-check {
   color: var(--herta-warning);
 }
-:root[data-appearance="observatory"] .herta-fold > summary .herta-message-time {
+:root[data-theme] .herta-fold > summary .herta-message-time {
   flex: none;
   margin-left: auto;
   color: var(--herta-muted);
   font-size: var(--herta-font-12);
 }
-:root[data-appearance="observatory"] .herta-fold-body {
+:root[data-theme] .herta-fold-body {
   min-width: 0;
   margin: var(--herta-space-1) 0 var(--herta-space-3) 22px;
 }
-:root[data-appearance="observatory"] .herta-fold-caption {
+:root[data-theme] .herta-fold-caption {
   margin: var(--herta-space-2) 0 var(--herta-space-1);
   color: var(--herta-muted);
   font-size: var(--herta-font-12);
 }
 
 /* ---- Record rows with evidence: a log line each, not a message ---- */
-:root[data-appearance="observatory"] .herta-transcript > .herta-record-fold {
+:root[data-theme] .herta-transcript > .herta-record-fold {
   margin: 0 0 var(--herta-space-1);
 }
-:root[data-appearance="observatory"] .herta-transcript > .herta-record-fold:has(+ :not(.herta-record-fold)) {
+:root[data-theme] .herta-transcript > .herta-record-fold:has(+ :not(.herta-record-fold)) {
   margin-bottom: var(--herta-space-5);
 }
-:root[data-appearance="observatory"] .herta-evidence-text {
+:root[data-theme] .herta-evidence-text {
   max-height: 320px;
   margin: 0;
   padding: var(--herta-space-2) var(--herta-space-3);
@@ -96,7 +96,7 @@
   white-space: pre-wrap;
   overflow-wrap: anywhere;
 }
-:root[data-appearance="observatory"] .herta-evidence-pages {
+:root[data-theme] .herta-evidence-pages {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
@@ -107,49 +107,49 @@
   color: var(--herta-muted);
   font-size: var(--herta-font-12);
 }
-:root[data-appearance="observatory"] .herta-evidence-pages > legend {
+:root[data-theme] .herta-evidence-pages > legend {
   float: left;
   padding: 0;
 }
-:root[data-appearance="observatory"] .herta-evidence-pages > p {
+:root[data-theme] .herta-evidence-pages > p {
   margin: 0;
 }
 /* A resume's facts inside its fold: the phases that have steps, plainly. */
-:root[data-appearance="observatory"] .herta-recovery-facts {
+:root[data-theme] .herta-recovery-facts {
   overflow-wrap: anywhere;
   font-size: var(--herta-font-13);
 }
-:root[data-appearance="observatory"] .herta-recovery-facts > p {
+:root[data-theme] .herta-recovery-facts > p {
   margin: 0 0 var(--herta-space-2);
   color: var(--herta-muted);
   font-size: var(--herta-font-12);
 }
-:root[data-appearance="observatory"] .herta-recovery-facts ul {
+:root[data-theme] .herta-recovery-facts ul {
   margin: var(--herta-space-1) 0 var(--herta-space-2);
   padding-left: var(--herta-space-4);
 }
-:root[data-appearance="observatory"] .herta-recovery-facts li p {
+:root[data-theme] .herta-recovery-facts li p {
   margin: 2px 0;
   color: var(--herta-secondary);
 }
 /* A damaged fact record is an alert in the record's flow, never folded. */
-:root[data-appearance="observatory"] .herta-transcript > .herta-recovery-facts[role="alert"] {
+:root[data-theme] .herta-transcript > .herta-recovery-facts[role="alert"] {
   margin: 0 0 var(--herta-space-2);
   padding: var(--herta-space-2) var(--herta-space-3);
   border-left: 2px solid var(--herta-warning);
   background: var(--herta-panel);
 }
 /* Live tool activity before the round's own rows exist. */
-:root[data-appearance="observatory"] .herta-transcript > .herta-live-tools {
+:root[data-theme] .herta-transcript > .herta-live-tools {
   margin: 0 0 var(--herta-space-3);
 }
-:root[data-appearance="observatory"] .herta-live-tools > article {
+:root[data-theme] .herta-live-tools > article {
   margin: var(--herta-space-1) 0 var(--herta-space-2) 22px;
   font-size: var(--herta-font-13);
 }
 
 /* ---- Interrupted run: the conclusion and its action on one line ---- */
-:root[data-appearance="observatory"] .herta-resume-note {
+:root[data-theme] .herta-resume-note {
   display: flex;
   align-items: center;
   gap: var(--herta-space-3);
@@ -160,46 +160,46 @@
   border-radius: var(--herta-radius-sm);
   background: var(--herta-panel);
 }
-:root[data-appearance="observatory"] .herta-resume-note > p {
+:root[data-theme] .herta-resume-note > p {
   flex: 1 1 auto;
   min-width: 0;
   margin: 0;
 }
-:root[data-appearance="observatory"] .herta-resume-note > p > strong {
+:root[data-theme] .herta-resume-note > p > strong {
   display: block;
   color: var(--herta-text);
   font-weight: 600;
 }
-:root[data-appearance="observatory"] .herta-resume-note > p > span {
+:root[data-theme] .herta-resume-note > p > span {
   display: block;
   color: var(--herta-muted);
   font-size: var(--herta-font-12);
 }
-:root[data-appearance="observatory"] .herta-resume-note > button {
+:root[data-theme] .herta-resume-note > button {
   flex: none;
 }
 
 /* ---- Decision cards: approval and switch task ---- */
-:root[data-appearance="observatory"] .herta-approval {
+:root[data-theme] .herta-approval {
   padding: var(--herta-space-3) var(--herta-space-4);
   border-radius: var(--herta-radius-md);
 }
-:root[data-appearance="observatory"] .herta-approval h2 {
+:root[data-theme] .herta-approval h2 {
   margin: 0 0 var(--herta-space-2);
   font-size: var(--herta-font-15);
 }
-:root[data-appearance="observatory"] .herta-approval h2 + p {
+:root[data-theme] .herta-approval h2 + p {
   margin: 0;
   color: var(--herta-secondary);
 }
-:root[data-appearance="observatory"] .herta-approval-command {
+:root[data-theme] .herta-approval-command {
   margin: 0 0 var(--herta-space-2);
   overflow: hidden;
   border: 1px solid var(--herta-border);
   border-radius: var(--herta-radius-sm);
   background: var(--herta-bg);
 }
-:root[data-appearance="observatory"] .herta-approval-command > pre {
+:root[data-theme] .herta-approval-command > pre {
   margin: 0;
   padding: var(--herta-space-2) var(--herta-space-3);
   background: transparent;
@@ -207,16 +207,16 @@
   white-space: pre-wrap;
   overflow-wrap: anywhere;
 }
-:root[data-appearance="observatory"] .herta-approval-command > .herta-path {
+:root[data-theme] .herta-approval-command > .herta-path {
   margin: 0;
   padding: var(--herta-space-1) var(--herta-space-3);
   color: var(--herta-muted);
   font-size: var(--herta-font-12);
 }
-:root[data-appearance="observatory"] .herta-approval-command > pre + .herta-path {
+:root[data-theme] .herta-approval-command > pre + .herta-path {
   border-top: 1px solid var(--herta-border);
 }
-:root[data-appearance="observatory"] .herta-approval-body > .herta-fold > pre {
+:root[data-theme] .herta-approval-body > .herta-fold > pre {
   max-height: 240px;
   margin: var(--herta-space-1) 0 var(--herta-space-2) 22px;
   padding: var(--herta-space-2) var(--herta-space-3);
@@ -225,11 +225,11 @@
   background: var(--herta-bg);
   font: var(--herta-font-12) / 1.6 var(--herta-mono);
 }
-:root[data-appearance="observatory"] .herta-approval .herta-actions {
+:root[data-theme] .herta-approval .herta-actions {
   align-items: center;
   margin: var(--herta-space-3) 0 0;
 }
-:root[data-appearance="observatory"] .herta-approval .herta-approval-cancel {
+:root[data-theme] .herta-approval .herta-approval-cancel {
   margin-left: auto;
   border-color: transparent;
   background: transparent;
@@ -237,38 +237,38 @@
 }
 
 /* ---- Full access: the conclusion, then what it does not do ---- */
-:root[data-appearance="observatory"] .herta-permission-confirm > p {
+:root[data-theme] .herta-permission-confirm > p {
   margin: 0 0 var(--herta-space-1);
   color: var(--herta-text);
   font-weight: 500;
 }
-:root[data-appearance="observatory"] .herta-permission-confirm > ul {
+:root[data-theme] .herta-permission-confirm > ul {
   margin: 0;
   padding-left: var(--herta-space-4);
   color: var(--herta-secondary);
   font-size: var(--herta-font-13);
 }
-:root[data-appearance="observatory"] .herta-permission-confirm .herta-actions {
+:root[data-theme] .herta-permission-confirm .herta-actions {
   margin: var(--herta-space-3) 0 0;
 }
 
 /* ---- Task details: an icon in the top bar and its small popover ---- */
-:root[data-appearance="observatory"] .herta-task-details {
+:root[data-theme] .herta-task-details {
   position: relative;
 }
-:root[data-appearance="observatory"] .herta-task-details > summary {
+:root[data-theme] .herta-task-details > summary {
   list-style: none;
   cursor: pointer;
   -webkit-app-region: no-drag;
 }
-:root[data-appearance="observatory"] .herta-task-details > summary::-webkit-details-marker {
+:root[data-theme] .herta-task-details > summary::-webkit-details-marker {
   display: none;
 }
-:root[data-appearance="observatory"] .herta-task-details[open] > summary {
+:root[data-theme] .herta-task-details[open] > summary {
   background: var(--herta-hover);
   color: var(--herta-text);
 }
-:root[data-appearance="observatory"] .herta-task-details-panel {
+:root[data-theme] .herta-task-details-panel {
   position: absolute;
   top: calc(100% + var(--herta-space-2));
   right: 0;
@@ -287,15 +287,15 @@
   user-select: text;
   -webkit-app-region: no-drag;
 }
-:root[data-appearance="observatory"] .herta-task-details-panel > p {
+:root[data-theme] .herta-task-details-panel > p {
   margin: 0;
   overflow-wrap: anywhere;
 }
-:root[data-appearance="observatory"] .herta-task-details-panel > p + p {
+:root[data-theme] .herta-task-details-panel > p + p {
   margin-top: 6px;
 }
 
 /* ---- Welcome: one main action ---- */
-:root[data-appearance="observatory"] .herta-welcome-copy > .herta-actions {
+:root[data-theme] .herta-welcome-copy > .herta-actions {
   margin-top: var(--herta-space-5);
 }

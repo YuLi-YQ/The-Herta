@@ -6,11 +6,11 @@
    has keyboard focus, on touch screens, and while it carries feedback.
    Rules for these elements live here only. Selectors stay on one line, like
    the other layers, so the style guards can find them. */
-:root[data-appearance="observatory"] .herta-shell {
+:root[data-theme] .herta-shell {
   /* One message to the next: room for the 32px action row below each. */
   --herta-message-gap: 36px;
 }
-:root[data-appearance="observatory"] :is(.herta-transcript > article, .herta-chat-message) {
+:root[data-theme] :is(.herta-transcript > article, .herta-chat-message) {
   position: relative;
   width: auto;
   max-width: none;
@@ -21,7 +21,7 @@
   background: transparent;
   line-height: 1.7;
 }
-:root[data-appearance="observatory"] :is(.herta-transcript > article.herta-user, .herta-chat-message.is-user) {
+:root[data-theme] :is(.herta-transcript > article.herta-user, .herta-chat-message.is-user) {
   width: fit-content;
   max-width: 90%;
   margin: 0 0 var(--herta-message-gap) auto;
@@ -31,7 +31,7 @@
 }
 /* The bubble is narrow: hovering anywhere beside it on its line counts as
    hovering it. Clipped by the scroller, and it never scrolls sideways. */
-:root[data-appearance="observatory"] :is(.herta-transcript > article.herta-user, .herta-chat-message.is-user)::before {
+:root[data-theme] :is(.herta-transcript > article.herta-user, .herta-chat-message.is-user)::before {
   content: "";
   position: absolute;
   top: 0;
@@ -40,7 +40,7 @@
   width: 100vw;
 }
 /* A workbench system row keeps its label (差分协处理器 and the like). */
-:root[data-appearance="observatory"] .herta-transcript > article > strong {
+:root[data-theme] .herta-transcript > article > strong {
   display: block;
   margin-bottom: 4px;
   color: var(--herta-secondary);
@@ -48,7 +48,7 @@
 }
 /* Who wrote it stays readable to screen readers (R73), never hover-only;
    so does a streaming reply's "正在回复…" and a time's full date. */
-:root[data-appearance="observatory"] :is(.herta-transcript > article:is(.herta-user, .herta-reply), .herta-chat-message) > strong,
+:root[data-theme] :is(.herta-transcript > article:is(.herta-user, .herta-reply), .herta-chat-message) > strong,
 .herta-sr-only {
   position: absolute;
   width: 1px;
@@ -57,11 +57,11 @@
   clip-path: inset(50%);
   white-space: nowrap;
 }
-:root[data-appearance="observatory"] :is(.herta-transcript > article, .herta-chat-message) .message-content__body > :last-child {
+:root[data-theme] :is(.herta-transcript > article, .herta-chat-message) .message-content__body > :last-child {
   margin-bottom: 0;
 }
 /* A status line under a message (stopped, interrupted) stays plain text. */
-:root[data-appearance="observatory"] .herta-chat-message > small {
+:root[data-theme] .herta-chat-message > small {
   display: block;
   margin-top: 4px;
   color: var(--herta-muted);
@@ -78,7 +78,7 @@
   font-size: var(--herta-font-12);
   line-height: 1.4;
 }
-:root[data-appearance="observatory"] :is(.herta-transcript > article, .herta-chat-message) .message-content__actions {
+:root[data-theme] :is(.herta-transcript > article, .herta-chat-message) .message-content__actions {
   position: absolute;
   top: 100%;
   left: 0;
@@ -89,34 +89,34 @@
   opacity: 0;
   pointer-events: none;
 }
-:root[data-appearance="observatory"] :is(.herta-transcript > article.herta-user, .herta-chat-message.is-user) .message-content__actions {
+:root[data-theme] :is(.herta-transcript > article.herta-user, .herta-chat-message.is-user) .message-content__actions {
   left: auto;
   right: 0;
 }
 /* Each reveal repeats the container prefix of the rule that hides the row, so
    it always outranks it (a bare `.message-content__actions:has(...)` did not:
    keyboard focus left the row invisible in the first R160 build). */
-:root[data-appearance="observatory"] :is(.herta-transcript > article, .herta-chat-message):hover .message-content__actions,
-:root[data-appearance="observatory"] :is(.herta-transcript > article, .herta-chat-message) .message-content__actions:has(:focus-visible),
-:root[data-appearance="observatory"] :is(.herta-transcript > article, .herta-chat-message) .message-content__actions[data-pinned] {
+:root[data-theme] :is(.herta-transcript > article, .herta-chat-message):hover .message-content__actions,
+:root[data-theme] :is(.herta-transcript > article, .herta-chat-message) .message-content__actions:has(:focus-visible),
+:root[data-theme] :is(.herta-transcript > article, .herta-chat-message) .message-content__actions[data-pinned] {
   opacity: 1;
   pointer-events: auto;
 }
 @media (hover: none) {
-  :root[data-appearance="observatory"] :is(.herta-transcript > article, .herta-chat-message) .message-content__actions {
+  :root[data-theme] :is(.herta-transcript > article, .herta-chat-message) .message-content__actions {
     opacity: 1;
     pointer-events: auto;
   }
 }
 @media (prefers-reduced-motion: no-preference) {
-  :root[data-appearance="observatory"]:not([data-motion="off"]) :is(.message-content__actions, .message-code__tools) {
+  :root[data-theme]:not([data-motion="off"]) :is(.message-content__actions, .message-code__tools) {
     transition: opacity 120ms var(--herta-ui-ease, ease-out);
   }
 }
 
 /* Icon buttons: a 28px target, a 16px line icon, no border, a light ground
    on hover. Each has an aria-label and a hint. */
-:root[data-appearance="observatory"] .message-action {
+:root[data-theme] .message-action {
   display: inline-flex;
   align-items: center;
   justify-content: center;
@@ -133,18 +133,18 @@
   line-height: 1;
   cursor: pointer;
 }
-:root[data-appearance="observatory"] .message-action:hover {
+:root[data-theme] .message-action:hover {
   color: var(--herta-text);
 }
-:root[data-appearance="observatory"] .message-action[aria-disabled="true"] {
+:root[data-theme] .message-action[aria-disabled="true"] {
   opacity: 0.45;
   cursor: default;
 }
-:root[data-appearance="observatory"] .message-action[aria-disabled="true"]:hover {
+:root[data-theme] .message-action[aria-disabled="true"]:hover {
   background: transparent;
   color: var(--herta-muted);
 }
-:root[data-appearance="observatory"] .message-action:focus-visible {
+:root[data-theme] .message-action:focus-visible {
   outline: 2px solid var(--herta-focus);
   outline-offset: 1px;
 }

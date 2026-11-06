@@ -48,10 +48,10 @@ describe("display face subset (R76)", () => {
     expect(createHash("sha256").update(font).digest("hex")).toBe(manifest.sha256);
   });
 
-  it("applies only to the observatory appearance, falling back to the system sans", () => {
+  it("applies only to the display headings under the themed root, falling back to the system sans", () => {
     const css = gui("src/renderer/styles/display-font.css").toString("utf8");
     expect(css).toContain('src: url("../assets/fonts/herta-display.woff2")');
-    const rule = css.slice(css.indexOf(':root[data-appearance="observatory"]'));
+    const rule = css.slice(css.indexOf(':root[data-theme]'));
     expect(rule).toContain('font-family: "Herta Display", "Segoe UI Variable", "Microsoft YaHei UI", sans-serif');
     expect(css.replace(/\/\*[\s\S]*?\*\//g, "")).not.toMatch(/(^|\})\s*\.herta-[^{]*\{[^}]*Herta Display/);
   });
