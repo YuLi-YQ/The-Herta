@@ -1124,4 +1124,19 @@ describe("R164 connections page", () => {
     expect(fold("高级连接配置")).toHaveAttribute("open");
     expect(fold("手动添加或管理模型")).toHaveAttribute("open");
   });
+  it("folds every section of the page as one fold row, 高级设置 included (R165)", async () => {
+    setup(populated);
+    fireEvent.click(await screen.findByRole("button", { name: "编辑 自建网关" }));
+    const folds = [...document.querySelectorAll("details")];
+    expect(folds.length).toBeGreaterThanOrEqual(4);
+    for (const fold of folds) {
+      expect(fold).toHaveClass("herta-fold");
+      expect(fold.querySelector(":scope > summary > .herta-fold-mark")).not.toBeNull();
+    }
+    const bindings = screen
+      .getByText("高级设置 · 对话与编程模型", { selector: "summary > .herta-fold-text" })
+      .closest("details");
+    expect(bindings).toHaveClass("provider-bindings");
+    expect(bindings).not.toHaveAttribute("open");
+  });
 });

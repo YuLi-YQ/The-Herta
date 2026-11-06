@@ -1369,8 +1369,11 @@ export function ProviderSettings({
           </fieldset>
         </form>
       )}
-      <details className="provider-bindings">
-        <summary>高级设置 · 对话与编程模型</summary>
+      <details className="herta-fold provider-bindings">
+        <summary>
+          <Icon name="chevronRight" className="herta-fold-mark" />
+          <span className="herta-fold-text">高级设置 · 对话与编程模型</span>
+        </summary>
         <label className="provider-field">
           绑定范围
           <select

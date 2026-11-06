@@ -27,6 +27,12 @@
 :root[data-theme] .settings-card .provider-advanced > summary {
   margin-bottom: var(--herta-space-2);
 }
+/* 高级设置 · 对话与编程模型 is the same fold row; it keeps a gap under the
+   section's top line, which its old 16px padding gave. */
+:root[data-theme] .settings-card .provider-bindings > summary {
+  margin-top: var(--herta-space-3);
+  margin-bottom: var(--herta-space-2);
+}
 
 /* R165: 聊天存储 is card rows too. The meters sit where other rows put a
    control; notes under a row are page text, the quarantine is labelled. */
