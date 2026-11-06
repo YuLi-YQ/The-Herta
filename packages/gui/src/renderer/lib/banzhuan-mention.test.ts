@@ -4,6 +4,7 @@ import {
   aliasBrickInput,
   BANZHUAN_MENTION,
   dealiasBrickDraft,
+  stripInlineCodeTicks,
   tokenizeBanzhuanMentions,
 } from "./banzhuan-mention.js";
 
@@ -184,5 +185,36 @@ describe("dealiasBrickDraft — rewind-restored composer draft (round-trip)", ()
     expect(dealiasBrickDraft("交给 @板砖，板砖 闲着", "zh")).toBe(
       "交给 @板砖，板砖 闲着",
     );
+  });
+});
+
+// R165: moved from banzhuan-text.test.tsx, which went with the removed
+// classic renderer of the same name.
+describe("stripInlineCodeTicks — compact single-line labels", () => {
+  // The sidebar card preview, a search snippet, and a topic-rail title take
+  // the plain-string path (no chips — they are one line of small text), so
+  // without this they showed a user's `truncate` with its delimiters.
+  it("drops the delimiters and keeps the inside", () => {
+    expect(stripInlineCodeTicks("`truncate` 里加了类型和边界检查")).toBe(
+      "truncate 里加了类型和边界检查",
+    );
+  });
+
+  it("handles several spans in one label", () => {
+    expect(stripInlineCodeTicks("改 `slugify` 和 `truncate`")).toBe(
+      "改 slugify 和 truncate",
+    );
+  });
+
+  it("leaves an empty span literal rather than deleting characters", () => {
+    expect(stripInlineCodeTicks("a `` b")).toBe("a `` b");
+  });
+
+  it("leaves an unpaired backtick alone", () => {
+    expect(stripInlineCodeTicks("a ` b")).toBe("a ` b");
+  });
+
+  it("is identity for text with no spans", () => {
+    expect(stripInlineCodeTicks("普通一句话")).toBe("普通一句话");
   });
 });

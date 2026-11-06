@@ -3,7 +3,7 @@ import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { useHertaBridge } from "../context/HertaBridgeContext.js";
 import { Icon } from "./Icon.js";
 import { MessageContent } from "./MessageContent.js";
-import { formatStamp } from "./Sidebar/session-markdown.js";
+import { formatStamp } from "../lib/session-markdown.js";
 import "../styles/compact.css";
 
 const failure = {

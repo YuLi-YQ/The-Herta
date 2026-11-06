@@ -9,7 +9,7 @@ import { type Appearance, appearance } from "../lib/appearance.js";
 import { type MotionPreference, motionPreference } from "../lib/motion.js";
 import { themePref } from "../lib/theme.js";
 import { Icon } from "./Icon.js";
-import { formatStamp } from "./Sidebar/session-markdown.js";
+import { formatStamp } from "../lib/session-markdown.js";
 import "../styles/feedback.css";
 
 /**
@@ -64,7 +64,7 @@ export type FeedbackDiagnostic = "error" | "failure" | "settings";
 
 const UNKNOWN = "未知";
 
-/** The Settings pane's words (Settings/WindowSettings.tsx, Settings/LanguageSettings.tsx). */
+/** The Settings pane's words (Settings/WindowSettings.tsx). */
 const THEME_WORDS: Record<ThemePref, string> = {
   dark: "深紫 · 星间书房",
   light: "浅色 · 白昼书房",

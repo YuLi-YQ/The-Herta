@@ -3,7 +3,7 @@ import { useEffect, useId, useLayoutEffect, useRef, useState } from "react";
 import { useHertaBridge } from "../context/HertaBridgeContext.js";
 import { FullAccessConfirmation } from "./FullAccessConfirmation.js";
 import { Icon } from "./Icon.js";
-import { formatStamp } from "./Sidebar/session-markdown.js";
+import { formatStamp } from "../lib/session-markdown.js";
 import "../styles/plan.css";
 
 const FAILURES: Record<PlanFailure, string> = {

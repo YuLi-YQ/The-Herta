@@ -1,7 +1,7 @@
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import type { PluginArtifact, PluginOutputOwner, PluginOutputSnapshot, PluginPatchContent, PluginPatchStatus } from "../../../shared/plugin-deliverables.js";
 import { useHertaBridge } from "../../context/HertaBridgeContext.js";
-import { CodeView } from "../FileViewer/renderers/CodeView.js";
+import { CodeView } from "../code/CodeView.js";
 import { RoundFileView } from "../RoundReader.js";
 import { Icon } from "../Icon.js";
 import "../../styles/plugin-deliverables.css";

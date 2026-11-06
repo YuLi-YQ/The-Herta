@@ -1,10 +1,9 @@
-import { act, fireEvent, screen, waitFor } from "@testing-library/react";
+import { act, fireEvent, screen } from "@testing-library/react";
 import { describe, expect, it, vi } from "vitest";
 import { HertaBridgeProvider } from "../../context/HertaBridgeContext.js";
 import { renderWithLocale } from "../../i18n/test-util.js";
 import type { DeepSeekKeyStatus } from "../../ipc/bridge-types.js";
 import { createMockHertaBridge } from "../../ipc/mock-bridge.js";
-import { DeepSeekSettings } from "./DeepSeekSettings.js";
 import { SettingsModal } from "./SettingsModal.js";
 import {
   peekSetting,
@@ -47,42 +46,6 @@ describe("settings snapshot — a pane's first frame shows the last-known state 
     rememberSetting(mock.bridge, "window.closeToTray", false); // the user's flip
     await settle();
     expect(peekSetting(mock.bridge, "window.closeToTray")).toBe(false);
-  });
-
-  it("DeepSeek pane: a primed status is on the FIRST frame — no 检查中… and the delete link already there", async () => {
-    const mock = createMockHertaBridge({ deepSeekKeyStatus: CONNECTED });
-    primeSettings(mock.bridge);
-    await settle();
-    const { container } = renderWithLocale(
-      <HertaBridgeProvider bridge={mock.bridge}>
-        <DeepSeekSettings />
-      </HertaBridgeProvider>,
-    );
-    // Synchronously after render — before the pane's own read can answer.
-    expect(container.querySelector(".settings-key-state")?.textContent).toBe(
-      "Connected · …30fc",
-    );
-    expect(container.querySelector(".settings-key-delete")).not.toBeNull();
-    await settle();
-  });
-
-  it("DeepSeek pane, nothing read yet: still says it is checking, then lands — the old behavior is the fallback", async () => {
-    const mock = createMockHertaBridge({ deepSeekKeyStatus: CONNECTED });
-    const { container } = renderWithLocale(
-      <HertaBridgeProvider bridge={mock.bridge}>
-        <DeepSeekSettings />
-      </HertaBridgeProvider>,
-    );
-    expect(container.querySelector(".settings-key-state")?.textContent).toBe(
-      "Checking…",
-    );
-    await waitFor(() =>
-      expect(container.querySelector(".settings-key-state")?.textContent).toBe(
-        "Connected · …30fc",
-      ),
-    );
-    // …and what it learned is what the next mount starts from.
-    expect(peekSetting(mock.bridge, "deepseek.keyStatus")).toEqual(CONNECTED);
   });
 
   it("the modal primes supported settings without reading excluded personal features", async () => {

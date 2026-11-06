@@ -32,15 +32,9 @@ jobs:
         run: ./scripts/pnpm.ps1 build
       - name: Check main and renderer types
         run: ./scripts/pnpm.ps1 --filter @herta/gui typecheck
-      # The three public-tree cases cover the replaced artwork fixtures and
-      # absent opening catalog. This deliberately is not the full legacy suite.
-      - name: Check public artwork-independent fixtures
-        run: >-
-          ./scripts/pnpm.ps1 exec vitest run
-          packages/gui/src/renderer/components/UtilityRail/DeviceGlow.test.tsx
-          packages/gui/src/renderer/components/Opening/ascii-renderer.test.ts
-          packages/gui/src/renderer/components/Opening/pick-opening-segment.test.ts
-          -t 'uploads the procedural public mask once its image has decoded, and draws it|synthetic segment exercises committed geometry and frame decoding without artwork|returns a rejecting loader when the public build has no opening catalog'
+      # R165: the "public artwork-independent fixtures" step tested the
+      # opening animation and device card, which were unmounted and are now
+      # removed from the source; nothing in the app uses that artwork.
       - name: Check inert plugin data boundaries
         run: >-
           ./scripts/pnpm.ps1 exec vitest run

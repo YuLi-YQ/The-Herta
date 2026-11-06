@@ -3,8 +3,8 @@ import type { Token } from "marked";
 
 import { memo, type ReactNode, useEffect, useMemo, useState } from "react";
 import { useHertaBridge } from "../context/HertaBridgeContext.js";
-import { sanitizedFragment } from "./FileViewer/renderers/dom-html.js";
-import { highlightToHtml } from "./FileViewer/renderers/highlight.js";
+import { sanitizedFragment } from "./code/dom-html.js";
+import { highlightToHtml } from "./code/highlight.js";
 import { Icon } from "./Icon.js";
 import { MessageTime } from "./MessageTime.js";
 import { Tooltip } from "./Tooltip/Tooltip.js";

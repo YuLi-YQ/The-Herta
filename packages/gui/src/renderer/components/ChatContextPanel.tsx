@@ -7,7 +7,7 @@ import { useHertaBridge } from "../context/HertaBridgeContext.js";
 import { closeDetailsOnEscape } from "../lib/details-popover.js";
 import { playEntrance } from "../lib/gsap-motion.js";
 import { Icon } from "./Icon.js";
-import { formatStamp } from "./Sidebar/session-markdown.js";
+import { formatStamp } from "../lib/session-markdown.js";
 import { Tooltip } from "./Tooltip/Tooltip.js";
 
 export interface ContextModel {

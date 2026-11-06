@@ -2,7 +2,7 @@ import type { GoalAction, GoalFailure, GoalReply, GoalView } from "@herta/core";
 import { useEffect, useId, useLayoutEffect, useRef, useState } from "react";
 import { useHertaBridge } from "../context/HertaBridgeContext.js";
 import { Icon } from "./Icon.js";
-import { formatStamp } from "./Sidebar/session-markdown.js";
+import { formatStamp } from "../lib/session-markdown.js";
 import "../styles/goal.css";
 
 const FAILURES: Record<GoalFailure, string> = {

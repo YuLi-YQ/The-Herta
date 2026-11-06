@@ -3,7 +3,7 @@ import type {
   HertaChatMessage,
 } from "../../shared/herta-chat.js";
 import { chatFileMeta } from "./ChatAttachmentPreview.js";
-import { formatStamp } from "./Sidebar/session-markdown.js";
+import { formatStamp } from "../lib/session-markdown.js";
 
 /**
  * A chat as Markdown (F09 `/export`, R124), worded as the chat window words it: the

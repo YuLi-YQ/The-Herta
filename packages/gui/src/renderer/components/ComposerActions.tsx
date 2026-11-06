@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import type { PluginReply, PromptPlugin } from "../../shared/prompt-plugins.js";
-import type { ExportOutcome } from "./Sidebar/session-markdown.js";
+import type { ExportOutcome } from "../lib/session-markdown.js";
 
 /**
  * The composer's commands (R80; one registry since R123, docs/F09_COMMANDS.md): one list

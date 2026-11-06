@@ -8,8 +8,8 @@ import {
   useState,
   useRef,
 } from "react";
-import { sanitizedFragment } from "./FileViewer/renderers/dom-html.js";
-import { highlightToHtml } from "./FileViewer/renderers/highlight.js";
+import { sanitizedFragment } from "./code/dom-html.js";
+import { highlightToHtml } from "./code/highlight.js";
 import { Tooltip } from "./Tooltip/Tooltip.js";
 import "./round-results.css";
 

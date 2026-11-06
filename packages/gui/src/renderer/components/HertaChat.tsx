@@ -38,7 +38,7 @@ import {
 } from "./FeedbackPanel.js";
 import { ChatContextPanel, useChatContext } from "./ChatContextPanel.js";
 import { GoalPanel, GoalStrip, useGoalController } from "./GoalPanel.js";
-import { formatStamp } from "./Sidebar/session-markdown.js";
+import { formatStamp } from "../lib/session-markdown.js";
 import {
   ChatFileText,
   ChatMessageAttachments,

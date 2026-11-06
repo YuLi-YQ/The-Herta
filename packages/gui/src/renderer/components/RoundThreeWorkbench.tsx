@@ -49,7 +49,7 @@ import {
   useSwitchEntrance,
 } from "../lib/gsap-motion.js";
 import { closeDetailsOnEscape } from "../lib/details-popover.js";
-import { stepDisplayBody } from "./Workspace/step-display.js";
+import { stepDisplayBody } from "../lib/step-display.js";
 import { useSessionList } from "../hooks/useSessionList.js";
 import type { MessageKey } from "../i18n/keys.js";
 import { makeT, useT } from "../i18n/LocaleProvider.js";
@@ -59,7 +59,7 @@ import {
   isDangerRisk,
   REASON_KEY,
   RISK_KEY,
-} from "./Approval/risk-label.js";
+} from "../lib/risk-label.js";
 import { EvidenceDetail, RecordFold } from "./EvidenceDetail.js";
 import { AttachmentTray, type TrayItem } from "./AttachmentTray.js";
 import {
@@ -87,7 +87,7 @@ import { GoalPanel, GoalStrip, useGoalController } from "./GoalPanel.js";
 import { PlanPanel, PlanStrip, usePlanController } from "./PlanPanel.js";
 import { CompactStrip, WorkbenchCompactPanel, useWorkbenchCompact } from "./WorkbenchCompactPanel.js";
 import { FullAccessConfirmation } from "./FullAccessConfirmation.js";
-import { runSessionExport } from "./Sidebar/session-markdown.js";
+import { runSessionExport } from "../lib/session-markdown.js";
 import { attachmentImageUrl } from "../../shared/attachment-image.js";
 import type { StagedImageInfo } from "../ipc/bridge-types.js";
 import { MessageContent } from "./MessageContent.js";

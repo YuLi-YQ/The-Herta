@@ -89,14 +89,17 @@ const CHINESE_SURFACES = new Set([
   "components/Plugins/PromptActionPicker.tsx",
 ]);
 
-/** Areas built on the t() catalog; never exempted wholesale or by file. */
+/** Areas and files built on the t() catalog; never exempted wholesale or by
+ *  file. R165: the classic folders (Sidebar, FileViewer, Approval,
+ *  UtilityRail, Workspace, TopBar) were removed as unmounted; what they still
+ *  served the live app moved to the paths below. */
 const BILINGUAL_AREAS = [
-  "components/Sidebar/",
-  "components/FileViewer/",
-  "components/Approval/",
-  "components/UtilityRail/",
-  "components/Workspace/",
-  "components/TopBar/",
+  "components/code/",
+  "components/ImageLightbox.tsx",
+  "lib/session-markdown.ts",
+  "lib/marker-summary.ts",
+  "lib/step-display.ts",
+  "lib/risk-label.ts",
 ];
 
 function collectSourceFiles(dir: string): string[] {

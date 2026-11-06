@@ -2,7 +2,7 @@ import { type ReactNode, useEffect, useId, useRef, useState } from "react";
 import "../styles/attachments.css";
 import { Icon } from "./Icon.js";
 import { Tooltip } from "./Tooltip/Tooltip.js";
-import { ImageLightbox } from "./Workspace/ImageLightbox.js";
+import { ImageLightbox } from "./ImageLightbox.js";
 
 /** One attachment of a message, sent or still waiting in a composer (R78). */
 export interface TrayItem {

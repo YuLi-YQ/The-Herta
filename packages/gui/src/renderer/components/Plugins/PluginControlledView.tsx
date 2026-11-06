@@ -1,6 +1,6 @@
 import { useId } from "react";
 import type { PluginControlledView as ControlledViewData, PluginViewTone } from "../../../shared/plugin-view.js";
-import { CodeView } from "../FileViewer/renderers/CodeView.js";
+import { CodeView } from "../code/CodeView.js";
 import "../../styles/plugin-controlled-view.css";
 
 const STATUS: Record<PluginViewTone, { label: string; className: string; path: string }> = {
