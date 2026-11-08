@@ -323,8 +323,14 @@ export function ProjectSidebar({
                       >
                         重命名项目
                       </button>
-                      <details className="herta-nav-path">
-                        <summary>项目位置</summary>
+                      <details className="herta-nav-path herta-fold">
+                        <summary>
+                          <Icon
+                            name="chevronRight"
+                            className="herta-fold-mark"
+                          />
+                          <span className="herta-fold-text">项目位置</span>
+                        </summary>
                         <span>{project.path || "临时工作区 · 无项目目录"}</span>
                         {project.path !== null && onRelocateProject && (
                           <>

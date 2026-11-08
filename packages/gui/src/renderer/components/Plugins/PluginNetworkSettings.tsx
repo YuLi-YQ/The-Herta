@@ -1,6 +1,7 @@
 import { useEffect, useId, useRef, useState } from "react";
 import type { PluginNetworkConfig, PluginNetworkSettingsSnapshot } from "../../../shared/plugin-network-settings.js";
 import type { HertaBridge } from "../../ipc/bridge-types.js";
+import { Icon } from "../Icon.js";
 
 const copy = (config: PluginNetworkConfig): PluginNetworkConfig => ({ ...config });
 function effective(config: PluginNetworkConfig): PluginNetworkConfig {
@@ -62,9 +63,12 @@ export function PluginNetworkSettings({ request, disabled = false }: {
   const blocked = disabled || loading || saving;
   const dirty = !!snapshot && !!draft && JSON.stringify(effective(draft)) !== JSON.stringify(effective(snapshot.config));
   const problems = [snapshot?.loadError, error].filter((value, index, all): value is string => !!value && all.indexOf(value) === index).join(" ");
-  return <section className="plugin-network-settings" aria-label="插件联网设置" aria-busy={loading || saving}>
-    <details open={open} onToggle={event => setOpen(event.currentTarget.open)}>
-      <summary ref={summary}><span>插件联网</span><small>{snapshot?.loadError ? "配置待处理" : snapshot ? `${snapshot.config.mode === "proxy" ? "指定代理" : "直连"} · ${snapshot.config.resolver === "doh" ? "自定义解析" : "系统解析"}` : loading ? "正在读取…" : "未取得设置"}</small></summary>
+  // R166: a settings row that folds open into the form; the current setting
+  // stays on the fold line.
+  return <section className="settings-row plugin-row plugin-network-settings" aria-label="插件联网设置" aria-busy={loading || saving}>
+    <details className="herta-fold" open={open} onToggle={event => setOpen(event.currentTarget.open)}>
+      <summary ref={summary}><Icon name="chevronRight" className="herta-fold-mark" /><span className="herta-fold-label">插件联网</span><span className="herta-fold-text">{snapshot?.loadError ? "配置待处理" : snapshot ? `${snapshot.config.mode === "proxy" ? "指定代理" : "直连"} · ${snapshot.config.resolver === "doh" ? "自定义解析" : "系统解析"}` : loading ? "正在读取…" : "未取得设置"}</span></summary>
+      <div className="herta-fold-body">
       <p className="executable-plugin-muted">只用于插件；保存后停止在途请求。不更改系统代理或 DNS。</p>
       {snapshot && draft && <fieldset disabled={blocked}>
         <label>连接方式<select value={draft.mode} onChange={event => change({ mode: event.target.value as PluginNetworkConfig["mode"] })}>
@@ -86,6 +90,7 @@ export function PluginNetworkSettings({ request, disabled = false }: {
         <div className="executable-plugin-buttons"><button type="button" disabled={blocked || !dirty && !snapshot.loadError} onClick={() => void save()}>{saving ? "正在保存…" : "保存插件联网设置"}</button>
           <button type="button" disabled={blocked} onClick={cancel}>取消</button></div>
       </fieldset>}
+      </div>
     </details>
     {problems && <div className="plugin-network-problem"><p role="alert" className="executable-plugin-error">{problems}</p>
       <button type="button" disabled={blocked} onClick={() => void load()}>{draft ? "重新读取并放弃编辑" : "重新读取插件联网设置"}</button></div>}

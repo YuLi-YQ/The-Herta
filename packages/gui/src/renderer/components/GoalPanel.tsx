@@ -411,8 +411,13 @@ export function GoalPanel({ goal }: { readonly goal: GoalController }) {
             </button>
           )}
           {history.length > 0 && (
-            <details className="herta-goal-history">
-              <summary>已结束的目标 · {history.length}</summary>
+            <details className="herta-goal-history herta-fold">
+              <summary>
+                <Icon name="chevronRight" className="herta-fold-mark" />
+                <span className="herta-fold-text">
+                  已结束的目标 · {history.length}
+                </span>
+              </summary>
               <ol>
                 {history.slice(0, historyLimit).map((item) => (
                   <li key={item.revision}>

@@ -569,8 +569,13 @@ export function PlanPanel({ plan }: { readonly plan: Controller }) {
             </button>
           )}
           {history.length > 0 && (
-            <details className="herta-plan-history">
-              <summary>此前修订 · {history.length}</summary>
+            <details className="herta-plan-history herta-fold">
+              <summary>
+                <Icon name="chevronRight" className="herta-fold-mark" />
+                <span className="herta-fold-text">
+                  此前修订 · {history.length}
+                </span>
+              </summary>
               {history.slice(0, historyCount).map((item) => (
                 <article key={item.revision}>
                   <small>

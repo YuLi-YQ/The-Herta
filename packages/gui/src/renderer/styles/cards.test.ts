@@ -220,3 +220,75 @@ describe("the workbench turn and its cards (R163)", () => {
       );
   });
 });
+
+/** Every component source (not tests), as [path under renderer, text]. */
+function componentSources(): { name: string; text: string }[] {
+  const out: { name: string; text: string }[] = [];
+  const walk = (dir: string): void => {
+    for (const entry of readdirSync(resolve(root(), dir), {
+      withFileTypes: true,
+    })) {
+      const name = `${dir}/${entry.name}`;
+      if (entry.isDirectory()) walk(name);
+      else if (name.endsWith(".tsx") && !name.endsWith(".test.tsx"))
+        out.push({ name, text: read(name) });
+    }
+  };
+  walk("components");
+  return out;
+}
+
+/** R166 (F12): the folds left over from before the redesign use the row too. */
+describe("one fold row everywhere (R166)", () => {
+  it("keeps a hidden fold line hidden: [hidden] outranks the line's display", () => {
+    expect(decl(rule(`${P} .herta-fold > summary[hidden]`), "display")).toBe(
+      "none",
+    );
+    expect(decl(rule(`${P} .herta-fold > summary`), "display")).toBe("flex");
+  });
+
+  it("gives every <details> the fold row unless it is a menu, a popover, its own styled line or the demo", () => {
+    // Menus and popovers open from an icon; the search sources and the chat's
+    // reasoning keep their own line (R162). The demo panels are only reachable
+    // with ?demo=.
+    const own = [
+      "herta-chat-context",
+      "herta-composer-options",
+      "herta-nav-actions",
+      "herta-task-actions",
+      "herta-task-details",
+      "herta-usage",
+      "herta-search-results",
+      "herta-chat-reasoning",
+    ];
+    const offenders: string[] = [];
+    let folds = 0;
+    for (const { name, text } of componentSources()) {
+      let at = text.indexOf("<details");
+      while (at >= 0) {
+        const lineStart = text.lastIndexOf("\n", at) + 1;
+        if (/^\s*(\/\/|\/?\*)/.test(text.slice(lineStart, at))) {
+          at = text.indexOf("<details", at + 1); // a comment that names it
+          continue;
+        }
+        const summary = text.indexOf("<summary", at);
+        const head = text.slice(at, summary);
+        const line = text.slice(summary, text.indexOf("</summary>", summary));
+        const where = `${name}:${text.slice(0, at).split("\n").length}`;
+        if (head.includes("herta-fold")) {
+          folds += 1;
+          if (!line.includes("herta-fold-mark"))
+            offenders.push(`${where} has no chevron`);
+        } else if (
+          !own.some((c) => head.includes(c)) &&
+          !name.endsWith("/RoundTwoWorkbench.tsx") &&
+          !line.includes("界面演示")
+        )
+          offenders.push(`${where} is a native fold`);
+        at = text.indexOf("<details", at + 1);
+      }
+    }
+    expect(offenders).toEqual([]);
+    expect(folds).toBeGreaterThan(30);
+  });
+});

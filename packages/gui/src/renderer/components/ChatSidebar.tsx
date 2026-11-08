@@ -124,8 +124,11 @@ export function ChatSidebar({
         ))}
       </nav>
       {recycled.length > 0 && (
-        <details className="herta-chat-recycle">
-          <summary>回收区 · {recycled.length}</summary>
+        <details className="herta-chat-recycle herta-fold">
+          <summary>
+            <Icon name="chevronRight" className="herta-fold-mark" />
+            <span className="herta-fold-text">回收区 · {recycled.length}</span>
+          </summary>
           {recycled.map((chat) => (
             <div key={chat.id}>
               <span title={chat.title}>{chat.title}</span>

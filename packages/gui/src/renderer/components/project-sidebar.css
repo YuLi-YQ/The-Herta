@@ -86,14 +86,16 @@
 .herta-nav-menu button {
   text-align: left;
 }
+/* R166: 项目位置 is a fold row (cards.css .herta-fold); the row reaches the
+   menu's edges like the buttons above it, the path and its actions sit under. */
 .herta-nav-path {
-  padding: 5px 7px;
+  padding: 0 8px;
   color: var(--herta-secondary);
 }
-.herta-nav-path summary {
-  cursor: pointer;
+.herta-nav-path[open] {
+  padding-bottom: 5px;
 }
-.herta-nav-path span {
+.herta-nav-path > span {
   display: block;
   overflow-wrap: anywhere;
   margin-top: 5px;

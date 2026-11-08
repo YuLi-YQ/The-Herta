@@ -149,3 +149,63 @@ it("names both plugin sections so their file actions have an unambiguous context
   expect(within(screen.getByRole("region", { name: "提示词插件" })).getByRole("button", { name: "从文件安装 / 更新" })).toBeVisible();
   expect(within(screen.getByRole("region", { name: "执行插件" })).getByRole("button", { name: "从文件添加" })).toBeVisible();
 });
+
+// R166: the plugin page is card rows like the other Settings pages.
+it("keeps each group's '?' beside its heading, not inside it, with the group's explanation behind it", async () => {
+  const bridge = createMockHertaBridge().bridge;
+  bridge.promptPlugins = vi.fn(async () => ({ ok: true as const, snapshot: { revision: 0, items: [] } }));
+  bridge.executablePlugins = vi.fn(async (): Promise<ExecutablePluginReply> => ({ ok: true, snapshot: empty, availableCapabilities: available }));
+  renderWithLocale(<HertaBridgeProvider bridge={bridge}><PluginSettings /></HertaBridgeProvider>);
+  await screen.findByText(/还没有执行插件/);
+  for (const [group, text] of [["提示词插件", "把常用说明收进书架，使用时放入草稿。"], ["执行插件", "把重复工作交给小工具，开放哪些权限由你决定。"]] as const) {
+    const heading = screen.getByRole("heading", { name: group });
+    expect(heading.textContent).toBe(group);
+    const hint = screen.getByRole("button", { name: `说明：${group}` });
+    expect(heading.contains(hint)).toBe(false);
+    expect(hint).toHaveAccessibleDescription(text);
+    expect(heading.parentElement).toContainElement(hint);
+  }
+});
+
+it("shows an executable plugin as a row: a switch, its permissions on the fold line, removal inside the fold", async () => {
+  const { bridge, container } = mount(async () => ({ ok: true, snapshot: installed, availableCapabilities: available }));
+  const toggle = await screen.findByRole("switch", { name: `启用${manifest.name}` });
+  expect(toggle).toHaveAttribute("aria-checked", "true");
+  const row = toggle.closest(".settings-row")!;
+  expect(row).toHaveClass("plugin-row");
+  expect(within(row as HTMLElement).getByRole("heading", { name: `${manifest.name} ${manifest.version}` })).toBeVisible();
+  // What the plugin may do reads on the closed fold's line.
+  const line = within(row as HTMLElement).getByText(/^已允许：读取插件自己的资料 · 1 个操作$/);
+  const fold = line.closest("details")!;
+  expect(fold).toHaveClass("herta-fold");
+  expect(fold).not.toHaveAttribute("open");
+  expect(fold).toContainElement(screen.getByRole("button", { name: "移除插件" }));
+  expect(fold).toContainElement(screen.getByRole("button", { name: "调整权限" }));
+  expect(fold).toContainElement(screen.getByRole("button", { name: "资料与备份" }));
+  expect(fold).toContainElement(screen.getByRole("button", { name: "恢复至 1.0.0" }));
+  await waitFor(() => expect(toggle).not.toBeDisabled());
+  fireEvent.click(toggle);
+  await waitFor(() => expect(bridge.executablePlugins).toHaveBeenCalledWith({ kind: "enable", id: manifest.id, enabled: false, revision: 4 }));
+  // Plugin space, cleanup and network close the page as one card of rows.
+  const host = container.querySelector(".plugin-host-rows")!;
+  expect([...host.children].map(child => child.classList.contains("settings-row"))).toEqual([true, true, true]);
+  expect(within(host as HTMLElement).getByRole("region", { name: "插件空间" })).toBeVisible();
+  expect(within(host as HTMLElement).getByRole("region", { name: "插件联网设置" })).toBeVisible();
+  expect(row.compareDocumentPosition(host) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+});
+
+it("shows a prompt plugin as a row with a switch; its actions and removal fold under it", async () => {
+  const bridge = createMockHertaBridge().bridge;
+  const item = { enabled: false, contentHash: "c".repeat(64), installedAt: "2026-11-01T00:00:00Z", updatedAt: "2026-11-01T00:00:00Z", manifest: { schemaVersion: 1 as const, id: "local.sample", name: "示例插件", version: "1.0.0", description: "示例说明",
+    actions: [{ id: "act", title: "动作", scope: "both" as const, prompt: "hello", inputs: [] }] } };
+  bridge.promptPlugins = vi.fn(async () => ({ ok: true as const, snapshot: { revision: 3, items: [item] } }));
+  renderWithLocale(<HertaBridgeProvider bridge={bridge}><PluginSettings /></HertaBridgeProvider>);
+  const toggle = await screen.findByRole("switch", { name: "启用示例插件" });
+  expect(toggle).toHaveAttribute("aria-checked", "false");
+  const fold = screen.getByText("1 个快捷操作").closest("details")!;
+  expect(fold).toHaveClass("herta-fold");
+  expect(fold).toContainElement(screen.getByRole("button", { name: "移除" }));
+  expect(fold).toHaveTextContent("hello");
+  fireEvent.click(toggle);
+  await waitFor(() => expect(bridge.promptPlugins).toHaveBeenCalledWith({ kind: "enable", id: "local.sample", enabled: true, revision: 3 }));
+});

@@ -214,3 +214,66 @@ describe("Settings pages (R164)", () => {
     expect(decl(note?.body ?? "", "display")).toBe("block");
   });
 });
+
+describe("the plugin page (R166)", () => {
+  it("wraps a plugin row so its fold and confirmations take a line of their own", () => {
+    const row = find(".settings-card .plugin-row");
+    expect(decl(row?.body ?? "", "flex-wrap")).toBe("wrap");
+    const wide = find(
+      ".settings-card .plugin-row > :not(.settings-row-text, .settings-row-control)",
+    );
+    expect(decl(wide?.body ?? "", "flex")).toBe("1 1 100%");
+    // The name and description take what the switch leaves, so a long
+    // description wraps beside the switch instead of pushing it down.
+    expect(
+      decl(
+        find(".settings-card .plugin-row > .settings-row-text")?.body ?? "",
+        "flex",
+      ),
+    ).toBe("1 1 0");
+  });
+
+  it("reads a plugin's name like every other row title, over the old bold h4 rule", () => {
+    const title = ".settings-card .plugin-row h4.settings-row-title";
+    expect(decl(find(title)?.body ?? "", "font-weight")).toBe("400");
+    // executable-plugins.css: .executable-plugin-settings :is(h4, h5) is
+    // [0, 1, 1] (:is takes its most specific argument).
+    expect(beats(specificity(title), [0, 1, 1])).toBe(true);
+    // 插件联网's fold label reads as a row title too. The first R166 build
+    // tied cards.css's fold label, which loaded later and kept it bold.
+    const network =
+      ".settings-card .plugin-row.plugin-network-settings .herta-fold-label";
+    expect(decl(find(network)?.body ?? "", "font-weight")).toBe("400");
+    expect(
+      beats(
+        specificity(network),
+        specificity(":root[data-theme] .herta-fold-label"),
+      ),
+    ).toBe(true);
+  });
+
+  it("draws previews and confirmations as one inset box, and drops the old dividers and cards", () => {
+    const panel = find(
+      ".settings-card :is(.plugin-panel, .executable-plugin-preview, .executable-plugin-confirm)",
+    );
+    expect(decl(panel?.body ?? "", "border")).toBe(
+      "1px solid var(--herta-border)",
+    );
+    const executable = rules(read("styles/executable-plugins.css"));
+    const prompt = rules(read("styles/prompt-plugins.css"));
+    const gone = [...executable, ...prompt].filter((r) =>
+      /\.executable-plugin-row|\.plugin-storage-summary|\.prompt-plugin-card|h4 > \.executable-plugin-meta|\.prompt-plugin-settings > h3/.test(
+        r.selector,
+      ),
+    );
+    expect(gone.map((r) => r.selector)).toEqual([]);
+    const dividers = executable.filter(
+      (r) =>
+        /^\.(executable-plugin-settings|plugin-network-settings|plugin-maintenance)$/.test(
+          r.selector,
+        ) &&
+        (decl(r.body, "border-top") ?? decl(r.body, "margin")) !== undefined,
+    );
+    expect(dividers.map((r) => r.selector)).toEqual([]);
+  });
+});

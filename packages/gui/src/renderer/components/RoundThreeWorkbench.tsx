@@ -1858,8 +1858,11 @@ export function RoundThreeWorkbench(): JSX.Element {
                   : "尚未选择项目"}
             </p>
             {workspace && (
-              <details className="herta-project-details">
-                <summary>项目位置</summary>
+              <details className="herta-project-details herta-fold">
+                <summary>
+                  <Icon name="chevronRight" className="herta-fold-mark" />
+                  <span className="herta-fold-text">项目位置</span>
+                </summary>
                 <p className="herta-path">{workspace}</p>
                 <button
                   type="button"
@@ -1882,8 +1885,11 @@ export function RoundThreeWorkbench(): JSX.Element {
               </details>
             )}
             {recent.length > 0 && (
-              <details>
-                <summary>最近项目</summary>
+              <details className="herta-fold">
+                <summary>
+                  <Icon name="chevronRight" className="herta-fold-mark" />
+                  <span className="herta-fold-text">最近项目</span>
+                </summary>
                 {recent.map((path) => (
                   <button
                     type="button"
@@ -2309,8 +2315,11 @@ export function RoundThreeWorkbench(): JSX.Element {
                 </div>
               )}
               {reviewOpen && (
-                <details className="herta-review-panel" open>
-                  <summary>项目文件与只读 diff</summary>
+                <details className="herta-review-panel herta-fold" open>
+                  <summary>
+                    <Icon name="chevronRight" className="herta-fold-mark" />
+                    <span className="herta-fold-label">项目文件与只读 diff</span>
+                  </summary>
                   <label htmlFor="herta-file">工作区内相对路径</label>
                   <input
                     id="herta-file"

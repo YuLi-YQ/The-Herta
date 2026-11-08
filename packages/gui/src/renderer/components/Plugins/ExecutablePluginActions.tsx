@@ -3,6 +3,7 @@ import type { ExecutablePluginAction, ExecutablePluginCapabilityName, Executable
 import type { ExecutablePluginRunView, InstalledExecutablePlugin } from "../../../shared/executable-plugin-management.js";
 import { validatePluginActionInput, type PluginRuntimeFaultCode } from "../../../shared/plugin-runtime.js";
 import { useHertaBridge } from "../../context/HertaBridgeContext.js";
+import { Icon } from "../Icon.js";
 import { executableCapabilityLabel } from "./ExecutablePluginSettings.js";
 import { PluginControlledView } from "./PluginControlledView.js";
 import "../../styles/executable-plugins.css";
@@ -294,12 +295,12 @@ export function ExecutablePluginActions({ scope, target, draft, draftRevision = 
         {run && <section className="executable-plugin-run" aria-label="插件运行结果"><p role="status" className="executable-plugin-meta">{run.status === "running" ? "运行中" : run.status === "completed" ? "已完成" : run.status === "cancelled" ? "已停止" : "未完成"}{elapsed(run)}</p>
           {onOpenOutputs && (!!run.artifacts?.length || !!run.proposals?.length) && <button type="button" disabled={disabled || controlsBusy} onClick={onOpenOutputs}>查看已保存文件与提案</button>}
           {run.progress && run.status === "running" && <div><p>{run.progress.message}</p>{run.progress.value !== undefined && <progress aria-label="插件进度" max={1} value={run.progress.value} />}</div>}
-          {!!run.logs.length && <details open={run.status === "failed" ? true : undefined}><summary>处理记录 · {run.logs.length}</summary><ol className="executable-plugin-logs">{run.logs.map((log, index) => <li key={index} className={log.level === "error" ? "executable-plugin-error" : undefined}>{log.message}</li>)}</ol></details>}
+          {!!run.logs.length && <details className="herta-fold" open={run.status === "failed" ? true : undefined}><summary><Icon name="chevronRight" className="herta-fold-mark" /><span className="herta-fold-text">处理记录 · {run.logs.length}</span></summary><ol className="executable-plugin-logs">{run.logs.map((log, index) => <li key={index} className={log.level === "error" ? "executable-plugin-error" : undefined}>{log.message}</li>)}</ol></details>}
           {run.controlledView && <PluginControlledView view={run.controlledView}
             disabled={disabled || controlsBusy || viewReadOnly || run.status !== "completed" || !run.result?.ok}
             disabledReason={viewReadOnly ? "这份结果仅供阅读，请重新运行获取可用操作。" : run.status === "running" ? "运行完成后可选择操作。" : run.status !== "completed" || !run.result?.ok ? "这次运行未完成，结果仅供阅读。" : selectingView ? "正在确认结果…" : undefined}
             onAction={buttonId => void chooseViewAction(buttonId)} />}
-          {display && (run.controlledView ? <details><summary>返回数据</summary><pre className={`executable-plugin-output${structuredOutput ? " executable-plugin-code" : ""}`}>{display}</pre></details>
+          {display && (run.controlledView ? <details className="herta-fold"><summary><Icon name="chevronRight" className="herta-fold-mark" /><span className="herta-fold-text">返回数据</span></summary><pre className={`executable-plugin-output${structuredOutput ? " executable-plugin-code" : ""}`}>{display}</pre></details>
             : <pre className={`executable-plugin-output${structuredOutput ? " executable-plugin-code" : ""}`}>{display}</pre>)}
           {run.draftProposal && run.draftProposal !== display && <div><h5>草稿提案</h5><pre className="executable-plugin-output">{run.draftProposal}</pre></div>}
           {run.status === "completed" && run.result?.ok && !!proposal && <div className="executable-plugin-buttons"><button type="button" disabled={!canInsert || disabled || controlsBusy} onClick={() => void insert()}>{inserting ? "正在确认…" : "追加到草稿"}</button>

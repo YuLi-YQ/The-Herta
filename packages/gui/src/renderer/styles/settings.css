@@ -230,6 +230,126 @@
   overflow-wrap: anywhere;
 }
 
+/* ---- R166: 插件 is card rows too ---- */
+/* Each group (提示词插件, 执行插件) opens with one line: its heading, a "?"
+   and the group's actions. Each installed plugin is a row with a switch;
+   what it can do, its permissions and its removal fold under its name.
+   The plugin space, cleanup and network rows close the page as one card. */
+.settings-card .plugin-group-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--herta-space-2);
+}
+.settings-card .plugin-group-head > h3 {
+  margin: 0;
+  color: var(--herta-text);
+  font-size: var(--herta-font-15);
+  font-weight: 600;
+  line-height: 22px;
+}
+.settings-card .plugin-buttons {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--herta-space-2);
+  margin: var(--herta-space-3) 0 0;
+}
+.settings-card .plugin-group-head > .plugin-buttons {
+  margin: 0 0 0 auto;
+}
+.settings-card .executable-plugin-settings {
+  margin-top: var(--herta-space-6);
+}
+.settings-card .plugin-empty {
+  margin: var(--herta-space-3) 0 0;
+  color: var(--herta-muted);
+  font-size: var(--herta-font-13);
+}
+/* A plugin row: the name and description take the room the switch leaves;
+   anything after them (the fold, a confirmation) gets a line of its own. */
+.settings-card .plugin-row {
+  flex-wrap: wrap;
+  row-gap: var(--herta-space-1);
+}
+.settings-card .plugin-row > .settings-row-text {
+  flex: 1 1 0;
+  min-width: 0;
+}
+.settings-card .plugin-row > .settings-row-control {
+  gap: var(--herta-space-3);
+}
+.settings-card .plugin-row > :not(.settings-row-text, .settings-row-control) {
+  flex: 1 1 100%;
+  min-width: 0;
+}
+.settings-card .plugin-row > .herta-fold {
+  margin: 0;
+}
+.settings-card .plugin-row h4.settings-row-title {
+  font-size: var(--herta-font-14);
+  font-weight: 400;
+  overflow-wrap: anywhere;
+}
+.settings-card .plugin-version {
+  margin-left: var(--herta-space-1);
+  color: var(--herta-muted);
+  font-size: var(--herta-font-12);
+  font-variant-numeric: tabular-nums;
+}
+/* Previews and confirmations: one inset box, whatever group asks. */
+.settings-card :is(.plugin-panel, .executable-plugin-preview, .executable-plugin-confirm) {
+  margin: var(--herta-space-3) 0 0;
+  padding: var(--herta-space-3) var(--herta-space-4);
+  border: 1px solid var(--herta-border);
+  border-radius: var(--herta-radius-sm);
+  background: var(--herta-bg);
+}
+.settings-card .plugin-panel h4 {
+  margin: 0 0 var(--herta-space-2);
+  font-size: var(--herta-font-14);
+}
+.settings-card .plugin-panel p {
+  margin: 0 0 var(--herta-space-2);
+  overflow-wrap: anywhere;
+}
+.settings-card .plugin-host-rows {
+  margin-top: var(--herta-space-5);
+}
+.settings-card .plugin-storage-total strong {
+  color: var(--herta-text);
+  font-weight: 600;
+}
+.settings-card .plugin-storage-meter {
+  width: 160px;
+  height: 8px;
+  border-radius: 4px;
+}
+/* Inside a plugin's fold: 资料与备份 sits in the button row (its panel, when
+   open, takes the row's next line); a version and its restore button stay
+   side by side. */
+.settings-card .plugin-buttons > .plugin-private-data {
+  display: contents;
+}
+.settings-card .plugin-buttons > .plugin-private-data > section {
+  flex: 1 1 100%;
+  min-width: 0;
+}
+.settings-card .executable-plugin-history {
+  margin: var(--herta-space-1) 0 var(--herta-space-2);
+}
+.settings-card .executable-plugin-history li {
+  justify-content: flex-start;
+  margin: var(--herta-space-1) 0;
+}
+/* 插件联网 is a fold row; its name reads like the other rows' titles (the
+   extra class outranks cards.css's fold label, which may load later). */
+.settings-card .plugin-row.plugin-network-settings .herta-fold-label {
+  color: var(--herta-text);
+  font-size: var(--herta-font-14);
+  font-weight: 400;
+}
+
 /* A narrow window: a row's control drops below its title. */
 @media (max-width: 600px) {
   .settings-card .settings-row {

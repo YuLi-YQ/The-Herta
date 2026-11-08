@@ -75,10 +75,13 @@ export function PluginMaintenancePanel({ request, hostRevision, disabled, onChan
   }
   const chosen = preview?.items.filter(item => selected.includes(item.id)) ?? [];
   const bytes = chosen.reduce((total, item) => total + item.bytes, 0), archives = chosen.filter(item => item.category === "archive").length;
-  return <div className="plugin-maintenance">
-    {!open && <button type="button" disabled={disabled} onClick={() => void inspect()}>检查可清理资料</button>}
+  // R166: a settings row; the check opens its panel under the row, named by
+  // the row's title.
+  return <div className="settings-row plugin-row plugin-maintenance">
+    <div className="settings-row-text"><p className="settings-row-title" id={heading}>清理插件资料</p>
+      <p className="settings-row-desc">{Object.values(CATEGORY).join("、")}</p></div>
+    <div className="settings-row-control">{!open && <button type="button" disabled={disabled} onClick={() => void inspect()}>检查可清理资料</button>}</div>
     {open && <section className="executable-plugin-confirm plugin-maintenance-panel" aria-labelledby={heading} aria-busy={busy} ref={panel} tabIndex={-1}>
-      <h4 id={heading}>清理插件资料</h4>
       {busy && <p role="status" className="executable-plugin-muted">{preview ? "正在按已确认范围清理…" : "正在检查资料…"}</p>}
       {error && <p role="alert" className="executable-plugin-error">{error}</p>}
       {preview && <>

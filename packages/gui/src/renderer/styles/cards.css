@@ -26,6 +26,12 @@
 :root[data-theme] .herta-fold > summary::-webkit-details-marker {
   display: none;
 }
+/* R166: a fold whose line is hidden (the plugin workshop's stages before an
+   install preview) shows only its content; the display above would beat the
+   browser's own [hidden] rule. */
+:root[data-theme] .herta-fold > summary[hidden] {
+  display: none;
+}
 :root[data-theme] .herta-fold > summary::before,
 :root[data-theme] .herta-fold > summary::after {
   content: none;
