@@ -24,8 +24,9 @@ The default build carries none of the files below.
 
 2. Pronunciation override  (resources/tts/herta-lexicon-overrides.txt)
 
-   One lexicon row written for this application ("上调" read shang4 tiao2),
-   loaded before the bundle's own lexicons. The bundle itself is not edited.
+   Application-maintained phrase pronunciations and selected cross-word tone
+   changes, including "上调" read shang4 tiao2. The separate override lexicon
+   is loaded before the bundle's own lexicons; the bundle itself is not edited.
 
 3. Speech runtime  (resources/tts-runtime/)
 

@@ -13,8 +13,6 @@
 
 | 文件 | 字节 | SHA-256 | 用途 / 许可 |
 | --- | ---: | --- | --- |
-| [packages/gui/src/renderer/assets/atelier-mark.svg](../packages/gui/src/renderer/assets/atelier-mark.svg) | 1568 | eab5914f6b27cf238d432437a26ad990661b4c8ed2767de3c6448281b8b13108 | 界面标识；[原创几何 MIT](../packages/gui/resources/licenses/atelier-geometric-LICENSE.txt) |
-| [packages/gui/src/renderer/assets/atelier-orbit.svg](../packages/gui/src/renderer/assets/atelier-orbit.svg) | 238 | c16901bb525742a6f4ea1e9f642d3586f1eadcc0dc46cedb22454f69d9eb7db1 | 通用状态图形；[原创几何 MIT](../packages/gui/resources/licenses/atelier-geometric-LICENSE.txt) |
 | [packages/gui/build/icon.svg](../packages/gui/build/icon.svg) | 1568 | eab5914f6b27cf238d432437a26ad990661b4c8ed2767de3c6448281b8b13108 | 应用图标源；[原创几何 MIT](../packages/gui/resources/licenses/atelier-geometric-LICENSE.txt) |
 | [packages/gui/build/icon-small.svg](../packages/gui/build/icon-small.svg) | 819 | 005e48f660679934550bce0b88de85c4025ae60796819486261b01f09810d174 | 小尺寸图标源；[原创几何 MIT](../packages/gui/resources/licenses/atelier-geometric-LICENSE.txt) |
 | [packages/gui/build/icon.png](../packages/gui/build/icon.png) | 260099 | a72f9df580b965aed3fb2af0f4ba273b1f26a17bdeadca2d4d9af1f1ef5fe9b5 | 1024像素打包图标；[原创几何 MIT](../packages/gui/resources/licenses/atelier-geometric-LICENSE.txt) |
@@ -26,6 +24,15 @@
 | [packages/gui/src/renderer/assets/fonts/herta-display.woff2](../packages/gui/src/renderer/assets/fonts/herta-display.woff2) | 8648 | 1d29d0179ce2a6c7e0a678daf25527478788a32161ba657168cbbc82c8a2f301 | 固定标题文字的600字重子集；[Noto Serif SC OFL](../packages/gui/resources/licenses/NotoSerifSC-OFL.txt) |
 | [packages/gui/src/renderer/assets/fonts/herta-display.json](../packages/gui/src/renderer/assets/fonts/herta-display.json) | 652 | 054413b07eada0ed3fe899f61919dfd23ae67fd4fe98ddf204e7ab5e3643b756 | 字体子集来源与字符元数据；[Noto Serif SC OFL](../packages/gui/resources/licenses/NotoSerifSC-OFL.txt) |
 
+## README界面截图
+
+截图来自本项目实际构建的合成资料界面，不含个人会话、密钥或个人路径。欢迎页取自R165，插件设置取自R166；R166未改变欢迎页布局。界面与字体沿用上方各自归属，截图不授予额外角色或字体权利。
+
+| 文件 | 字节 | SHA-256 |
+| --- | ---: | --- |
+| [docs/images/workbench.png](../docs/images/workbench.png) | 204413 | 558aa586e07b0e0bb53ddc8ad476735ff3d81e6571b2e3593c5b5b5eaece2542 |
+| [docs/images/plugins.png](../docs/images/plugins.png) | 174387 | 48d91ace675fc263dbea9d1324330d89f1264dcc9716426b2133452851f9353e |
+
 ## 随附许可
 
 | 文件 | SHA-256 |
@@ -34,4 +41,4 @@
 | [MapleMono-OFL.txt](../packages/gui/resources/licenses/MapleMono-OFL.txt) | eb2d28d2e565a0757e3d64e34ebb452e75a0cad87c0ab3faf4e08ba7596de902 |
 | [NotoSerifSC-OFL.txt](../packages/gui/resources/licenses/NotoSerifSC-OFL.txt) | 5e0da210fb04058a8c0087985d2d456b931c2579811a49655721d3cf0c36b6d6 |
 
-代码及上游归属见[LICENSE](../LICENSE)，软件依赖见[THIRD-PARTY-NOTICES](../THIRD-PARTY-NOTICES.md)。语音模型/音频、未选用的上游人物及网站素材不属于本次素材分发清单；仓库保留的相关实现不表示这些资源已附带或启用。
+代码及上游归属见[LICENSE](../LICENSE)，软件依赖见[THIRD-PARTY-NOTICES](../THIRD-PARTY-NOTICES.md)。未选用的上游人物及网站素材不属于分发清单。语音资源按构建区分，详见[语音说明](../docs/VOICE.md)与[独立NOTICE](../packages/gui/resources/licenses/chat-voice-NOTICE.txt)。
