@@ -382,7 +382,7 @@ export function SettingsModal({
                 control={<span className="settings-value">本机的 HertaAtelier 目录</span>}
               />
               <SettingRow
-                title="欢迎页插画"
+                title="插画与背景"
                 control={<span className="settings-value">二次创作素材</span>}
               />
             </>

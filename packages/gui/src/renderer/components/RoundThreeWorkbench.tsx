@@ -104,6 +104,7 @@ import "../styles/round-ten.css";
 import "../styles/shell.css";
 import "../styles/composer.css";
 import "../styles/cards.css";
+import "../styles/art.css";
 
 type Demo = "chat" | "approval" | "diff";
 function projectName(path: string): string {

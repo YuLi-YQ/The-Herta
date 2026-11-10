@@ -56,7 +56,9 @@ import {
 } from "../lib/gsap-motion.js";
 import { pendingChatStore, type PendingChatProblem } from "../lib/pending-chat-attachments.js";
 import { readAttachIssues, writeAttachIssues } from "../lib/pending-attach-issues.js";
+import parlorPortrait from "../assets/great-herta-parlor-v1.png";
 import "../styles/herta-chat.css";
+import "../styles/art.css";
 
 const empty: HertaChatSnapshot = {
   revision: -1,
@@ -197,6 +199,23 @@ function memoryError(error: unknown): string {
 export interface ChatTopbarSlots {
   readonly lead: Element | null;
   readonly region: Element | null;
+}
+
+/** The empty chat's illustration (R169): decoration only, and gone for good
+    if the picture cannot be loaded, so the greeting keeps its star. */
+function EmptyChatArt() {
+  const [failed, setFailed] = useState(false);
+  if (failed) return null;
+  return (
+    <div className="herta-chat-empty-art" aria-hidden="true">
+      <img
+        src={parlorPortrait}
+        alt=""
+        draggable={false}
+        onError={() => setFailed(true)}
+      />
+    </div>
+  );
 }
 
 export function HertaChat({
@@ -1070,6 +1089,7 @@ export function HertaChat({
           <div className={`herta-chat-messages${tail.away ? " is-away" : ""}`} ref={scroller}>
             {state.messages.length === 0 && (
               <div className="herta-chat-empty">
+                <EmptyChatArt />
                 <span aria-hidden="true">
                   <Icon name="spark" />
                 </span>

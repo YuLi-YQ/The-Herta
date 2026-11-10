@@ -1,0 +1,140 @@
+/* The art surfaces (R169): the workbench welcome and the empty chat. Each shows
+   one Great Herta illustration over the same backdrop: a painted sky that
+   fades into the page, and a compass chart drawn in the theme's own gold.
+   The art is decoration only: it is hidden from assistive technology, takes
+   no pointer input, never sits behind a transcript, code or an approval, and
+   leaves when the window is too small to hold it beside the words.
+   Asset sources and hashes: assets/ASSET_MANIFEST.md. */
+
+/* ---- the shared backdrop ---- */
+:root[data-theme] :is(.herta-welcome-art, .herta-chat-empty-art) {
+  position: relative;
+  isolation: isolate;
+  pointer-events: none;
+  user-select: none;
+}
+:root[data-theme] :is(.herta-welcome-art, .herta-chat-empty-art)::before {
+  content: "";
+  position: absolute;
+  z-index: -2;
+  background: center / cover no-repeat;
+  mask-image: radial-gradient(closest-side, #000 20%, transparent 96%);
+}
+:root[data-theme="dark"] :is(.herta-welcome-art, .herta-chat-empty-art)::before {
+  background-image: url("../assets/herta-astral-night.webp");
+  opacity: 0.85;
+}
+:root[data-theme="light"] :is(.herta-welcome-art, .herta-chat-empty-art)::before {
+  background-image: url("../assets/herta-astral-mist.webp");
+  opacity: 0.7;
+}
+/* The chart is an alpha mask; the theme's gold is what gets painted. */
+:root[data-theme] :is(.herta-welcome-art, .herta-chat-empty-art)::after {
+  content: "";
+  position: absolute;
+  z-index: -1;
+  aspect-ratio: 1;
+  translate: -50% -50%;
+  background: var(--herta-gold);
+  mask: url("../assets/herta-astral-chart.webp") center / contain no-repeat;
+  opacity: 0.2;
+}
+:root[data-theme="light"] :is(.herta-welcome-art, .herta-chat-empty-art)::after {
+  opacity: 0.26;
+}
+:root[data-theme] :is(.herta-welcome-art, .herta-chat-empty-art) img {
+  position: relative;
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+}
+
+/* ---- workbench welcome: words on the left, the figure on the right ---- */
+/* The welcome sits in the middle of the room it has, not under the top bar.
+   The backdrop is wider than the figure's box and must not make the page
+   scroll sideways. */
+:root[data-theme] .herta-content:has(> .herta-welcome-illustrated) {
+  display: grid;
+  align-content: safe center;
+  overflow-x: hidden;
+}
+:root[data-theme] .herta-welcome-illustrated {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(240px, 44%);
+  align-items: center;
+  gap: 24px;
+  width: 100%;
+  padding: 0;
+}
+:root[data-theme] .herta-welcome-copy {
+  min-width: 0;
+  z-index: 1;
+}
+:root[data-theme] .herta-welcome-copy > .herta-star {
+  color: var(--herta-gold);
+  font-size: 32px;
+}
+:root[data-theme] .herta-welcome-art {
+  height: clamp(300px, 58vh, 620px);
+}
+:root[data-theme] .herta-welcome-art::before {
+  inset: -6% -26% -2%;
+}
+:root[data-theme] .herta-welcome-art::after {
+  top: 42%;
+  left: 54%;
+  height: 96%;
+}
+:root[data-theme] .herta-welcome-art img {
+  object-position: center;
+  mask-image: linear-gradient(to bottom, #000 80%, transparent 99%);
+}
+
+/* ---- empty chat: the figure above the greeting ---- */
+:root[data-theme] .herta-chat-messages:has(> .herta-chat-empty) {
+  display: grid;
+  align-content: safe center;
+  overflow-x: hidden;
+}
+:root[data-theme] .herta-chat-empty {
+  margin-block: 0;
+}
+:root[data-theme] .herta-chat-empty-art {
+  display: none;
+  width: min(100%, 520px);
+  height: clamp(200px, 36vh, 400px);
+  margin: 0 auto 4px;
+}
+:root[data-theme] .herta-chat-empty-art::before {
+  inset: -14% -14% -8%;
+}
+:root[data-theme] .herta-chat-empty-art::after {
+  top: 44%;
+  left: 49%;
+  height: 112%;
+}
+:root[data-theme] .herta-chat-empty-art img {
+  object-position: center bottom;
+  mask-image: linear-gradient(to bottom, #000 74%, transparent 98%);
+}
+/* With the figure in view the gold star above the greeting would be a second
+   ornament; it comes back whenever the figure is not shown. */
+@media (min-width: 641px) and (min-height: 721px) {
+  :root[data-theme] .herta-chat-empty-art {
+    display: block;
+  }
+  :root[data-theme] .herta-chat-empty-art + span {
+    display: none;
+  }
+}
+
+/* ---- small windows: the words stay, the figure leaves ---- */
+@media (max-width: 1100px), (max-height: 720px) {
+  :root[data-theme] .herta-welcome-illustrated {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  :root[data-theme] .herta-welcome-art {
+    display: none;
+  }
+}

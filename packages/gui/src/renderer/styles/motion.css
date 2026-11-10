@@ -71,15 +71,16 @@
     animation-delay: 120ms;
   }
   :root[data-theme]:not([data-motion="off"])
-    .herta-welcome-copy > :nth-child(4) {
+    :is(.herta-chat-empty, .herta-welcome-copy) > :nth-child(4) {
     animation-delay: 180ms;
   }
   :root[data-theme]:not([data-motion="off"])
     .herta-welcome-copy > :nth-child(n + 5) {
     animation-delay: 240ms;
   }
+  /* The figure comes in with its backdrop, as one picture (R169). */
   :root[data-theme]:not([data-motion="off"])
-    .herta-welcome-art img {
+    :is(.herta-welcome-art, .herta-chat-empty > .herta-chat-empty-art) {
     animation: herta-panel-reveal 600ms var(--herta-ui-ease, ease-out) backwards;
   }
 }

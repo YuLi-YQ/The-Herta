@@ -1779,3 +1779,20 @@ it("says only that the model cannot see pictures above the box, in short (R162)"
   expect(notice).toHaveTextContent("当前模型未通过识图检测，图片不会发出。可换用已通过的模型，或在“连接与模型”中测试识图。");
   expect(screen.queryByText("图片将随当前续聊内容发送给所选模型。")).toBeNull();
 });
+
+it("shows the empty chat's illustration as decoration and keeps the greeting when the picture fails (R169)", async () => {
+  const { container } = render(<HertaChat onSettings={vi.fn()} />);
+  const greeting = await screen.findByRole("heading", { name: "这次，有什么有趣的事？" });
+  const art = container.querySelector(".herta-chat-empty > .herta-chat-empty-art");
+  expect(art).toHaveAttribute("aria-hidden", "true");
+  const picture = art?.querySelector("img");
+  expect(picture).toHaveAttribute("alt", "");
+  // The star is the next sibling: art.css hides it while the figure is shown.
+  expect(art?.nextElementSibling?.tagName).toBe("SPAN");
+  expect(art?.nextElementSibling?.nextElementSibling).toBe(greeting);
+
+  fireEvent.error(picture as HTMLImageElement);
+  expect(container.querySelector(".herta-chat-empty-art")).toBeNull();
+  expect(container.querySelector(".herta-chat-empty > span")).toBeInTheDocument();
+  expect(greeting).toBeInTheDocument();
+});
