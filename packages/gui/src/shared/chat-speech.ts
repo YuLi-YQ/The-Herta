@@ -1,4 +1,5 @@
-/** Manual chat speech. Text is selected by main from a completed chat message. */
+/** Black Tower speech. Main selects authoritative completed prose, never executor output. */
+export type ChatSpeechScope = "chat" | "workbench";
 export interface ChatSpeechSettings {
   readonly enabled: boolean;
   readonly voiceId: string;
@@ -14,7 +15,7 @@ export const CHAT_SPEECH_EFFECTS: readonly { readonly id: ChatSpeechEffect; read
   Object.freeze({ id: "terminal_textured" as const, label: "通信质感" }),
 ]);
 /** `rate` 1.2 is the user's pick from the R156 speed auditions; a saved rate is never changed. */
-export const DEFAULT_CHAT_SPEECH_SETTINGS: ChatSpeechSettings = Object.freeze({ enabled: false, voiceId: "", rate: 1.2, volume: 0.8, effect: "none" });
+export const DEFAULT_CHAT_SPEECH_SETTINGS: ChatSpeechSettings = Object.freeze({ enabled: true, voiceId: "herta-e72", rate: 1.2, volume: 0.8, effect: "none" });
 export const CHAT_SPEECH_LIMITS = Object.freeze({ rawText: 64000, text: 6000, units: 32, pcmUnitBytes: 2 * 1024 * 1024, pcmTotalBytes: 16 * 1024 * 1024, jobTimeoutMs: 120000 });
 export interface ChatSpeechVoice { readonly id: string; readonly label: string; readonly language?: string }
 export interface ChatSpeechAvailability { readonly available: boolean; readonly message?: string }
@@ -22,6 +23,8 @@ export interface ChatSpeechSettingsRecord { readonly revision: number; readonly 
 export interface ChatSpeechJob {
   readonly jobId: string;
   readonly kind: "message" | "preview";
+  /** Absent in older clients/events means independent chat. */
+  readonly scope?: ChatSpeechScope;
   readonly chatId: string | null;
   readonly messageId: string | null;
   readonly sourceRevision: number | null;
@@ -41,7 +44,7 @@ export interface ChatSpeechSnapshot {
 }
 export type ChatSpeechRequest =
   | { readonly type: "state" }
-  | { readonly type: "speak"; readonly chatId: string; readonly messageId: string; readonly revision: number; readonly jobId: string }
+  | { readonly type: "speak"; readonly scope?: ChatSpeechScope; readonly chatId: string; readonly messageId: string; readonly revision: number; readonly jobId: string }
   | { readonly type: "preview"; readonly jobId: string }
   | { readonly type: "stop"; readonly jobId: string }
   | { readonly type: "settings"; readonly expectedRevision: number; readonly value: ChatSpeechSettings };
@@ -50,4 +53,4 @@ export type ChatSpeechReply =
   | { readonly ok: false; readonly code: "invalid" | "stale" | "disabled" | "unavailable" | "text" | "conflict" | "storage" | "disposed"; readonly message: string; readonly snapshot: ChatSpeechSnapshot };
 export type ChatSpeechEvent =
   | { readonly type: "state"; readonly snapshot: ChatSpeechSnapshot }
-  | { readonly type: "audio"; readonly kind: "message" | "preview"; readonly chatId: string | null; readonly messageId: string | null; readonly sourceRevision: number | null; readonly jobId: string; readonly seq: number; readonly samples: Int16Array; readonly sampleRate: number; readonly volume: number };
+  | { readonly type: "audio"; readonly scope?: ChatSpeechScope; readonly textLength?: number; readonly textTotal?: number; readonly kind: "message" | "preview"; readonly chatId: string | null; readonly messageId: string | null; readonly sourceRevision: number | null; readonly jobId: string; readonly seq: number; readonly samples: Int16Array; readonly sampleRate: number; readonly volume: number };

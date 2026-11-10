@@ -321,6 +321,7 @@ export function MessageActions({
 
 export const MessageContent = memo(function MessageContent({
   text,
+  displayText = text,
   streaming = false,
   onMemory,
   memoryItems,
@@ -329,6 +330,8 @@ export const MessageContent = memo(function MessageContent({
   at,
 }: {
   text: string;
+  /** Playback-paced view only; copying always uses the complete saved source. */
+  displayText?: string;
   streaming?: boolean;
   onMemory?: (
     action: Extract<HertaChatAction, { type: "memory" }>,
@@ -340,7 +343,8 @@ export const MessageContent = memo(function MessageContent({
   at?: string;
 }) {
   const { bridge } = useHertaBridge();
-  const tokens = useMemo(() => messageTokens(text), [text]);
+  const tokens = useMemo(() => messageTokens(displayText), [displayText]);
+  const revealing = displayText !== text;
   const [linkNotice, setLinkNotice] = useNotice();
   function nodes(list: readonly Token[] | undefined): ReactNode {
     return list?.map((source, index) => {
@@ -376,7 +380,7 @@ export const MessageContent = memo(function MessageContent({
           return <blockquote key={index}>{inner}</blockquote>;
         case "code":
           if (token.lang === "herta-memory" && onMemory)
-            return streaming ? (
+            return streaming || revealing ? (
               <p key={index}>正在准备记忆建议…</p>
             ) : (
               <MemoryProposal
@@ -391,8 +395,8 @@ export const MessageContent = memo(function MessageContent({
               key={index}
               text={exactCode(token.raw ?? "", token.text ?? "")}
               language={token.lang?.split(/\s/)[0] ?? ""}
-              streaming={streaming}
-              downloadable={downloadable}
+              streaming={streaming || revealing}
+              downloadable={downloadable && !revealing}
             />
           );
         case "list":

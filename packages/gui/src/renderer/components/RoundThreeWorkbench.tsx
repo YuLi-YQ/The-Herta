@@ -4,6 +4,8 @@ import { readAttachIssues, writeAttachIssues, type AttachIssue, type AttachIssue
 import { PromptActionPicker } from "./Plugins/PromptActionPicker.js";
 import { ModeTabs } from "./ModeTabs.js";
 import { HertaChat } from "./HertaChat.js";
+import { useChatSpeech } from "../voice/useChatSpeech.js";
+import { useAutoSpeech } from "../voice/useAutoSpeech.js";
 import { Icon } from "./Icon.js";
 import { Tooltip } from "./Tooltip/Tooltip.js";
 import welcomePortrait from "../assets/great-herta-welcome-v1.png";
@@ -354,6 +356,27 @@ export function RoundThreeWorkbench(): JSX.Element {
   }, []);
   const [chatOpen, setChatOpen] = useState(false);
   const [chatVisited, setChatVisited] = useState(false);
+  const { client: speech, view: speechView } = useChatSpeech();
+  useEffect(() => {
+    speech.setWorkbenchOwner({ chatId: session.sessionId, revision: 0, owns: !settings && !demo });
+    return () => speech.setWorkbenchOwner({ chatId: null, revision: 0, owns: false });
+  }, [speech, session.sessionId, settings, demo]);
+  const spokenText = useAutoSpeech({ client: speech, view: speechView, scope: "workbench",
+    sourceId: session.sessionId, revision: 0, active: !chatOpen && !settings && !demo,
+    historyEnd: session.recordStart + session.record.length,
+    messages: session.record.flatMap((block, index) => block.kind === "herta" && block.surface === "speech"
+      ? [{ id: String(session.recordStart + index), text: block.text, complete: true }] : []) });
+  const workbenchSpeech = (id: string) => {
+    if (!speech.supported || !speechView.snapshot?.settings.enabled) return undefined;
+    const own = speechView.owner?.scope === "workbench" && speechView.owner.chatId === session.sessionId && speechView.owner.messageId === id;
+    const speaking = own && (speechView.phase === "preparing" || speechView.phase === "playing");
+    const failed = own && speechView.phase === "failed";
+    const unavailable = !speechView.snapshot.availability.available || !!speechView.snapshot.settingsError;
+    return { label: speaking ? "停止朗读" : "朗读", speaking, failed,
+      disabled: !speaking && (unavailable || settings || chatOpen),
+      title: speaking ? "停止当前朗读" : "朗读这条回复", notice: speaking || failed ? speechView.message : "",
+      onClick: () => { if (speaking) speech.stop("message"); else if (session.sessionId) void speech.startMessage(session.sessionId, id, 0, "workbench"); } };
+  };
   // R161: one top bar for both areas; the chat draws its own controls into
   // these two slots (HertaChat's ChatTopbarSlots) while it is shown.
   const [topbarLead, setTopbarLead] = useState<HTMLDivElement | null>(null);
@@ -1229,6 +1252,7 @@ export function RoundThreeWorkbench(): JSX.Element {
       return;
     }
     const text = draft;
+    speech.stop("message");
     const sourceKey = draftKey;
     let submittedId = session.sessionId;
     submitLock.current = true;
@@ -2209,6 +2233,8 @@ export function RoundThreeWorkbench(): JSX.Element {
                                   />
                                 )}
                               <MessageContent
+                                displayText={block.kind === "herta" ? spokenText(String(group.start + index), block.text) : undefined}
+                                speech={block.kind === "herta" && block.surface === "speech" ? workbenchSpeech(String(group.start + index)) : undefined}
                                 text={
                                   block.kind === "system"
                                     ? // Display-only, in the session's language like other record rows; the record keeps its body (R67).
@@ -2240,7 +2266,9 @@ export function RoundThreeWorkbench(): JSX.Element {
               {session.streamingText !== null && (
                 <article className="herta-reply">
                   <strong>黑塔 · 正在输出</strong>
-                  <MessageContent text={session.streamingText} streaming />
+                  <MessageContent text={session.streamingText}
+                    displayText={speech.supported && speechView.snapshot?.settings.enabled && speechView.snapshot.settings.volume > 0 && speechView.snapshot.availability.available && !speechView.snapshot.settingsError
+                      ? session.streamingText.slice(0, 16) : session.streamingText} streaming />
                 </article>
               )}
               {/* R162: the one waiting line, at the record's foot; the top bar no

@@ -1,7 +1,7 @@
 import { lexer, type Token, type Tokens } from "marked";
 import type { SynthesizedAudio } from "@herta/app-server";
 import { isSpeakableCode, segmentSpeechUnits, toSpeakableText } from "@herta/app-server/speech-text";
-import type { HertaChatSnapshot } from "../shared/herta-chat.js";
+import type { HertaChatMessage } from "../shared/herta-chat.js";
 import { CHAT_SPEECH_EFFECTS, CHAT_SPEECH_LIMITS as LIMITS, DEFAULT_CHAT_SPEECH_SETTINGS,
   type ChatSpeechAvailability, type ChatSpeechEffect, type ChatSpeechEvent, type ChatSpeechJob,
   type ChatSpeechReply, type ChatSpeechSettings, type ChatSpeechSettingsRecord,
@@ -12,8 +12,15 @@ export interface ChatSpeechSynthesisInput {
   readonly lang: "zh" | "en"; readonly voiceId: string; readonly rate: number;
   readonly effect: ChatSpeechEffect;
 }
+export interface ChatSpeechSource {
+  readonly activeId: string | null;
+  readonly revision: number;
+  readonly messages: readonly Pick<HertaChatMessage, "id" | "role" | "status" | "text">[];
+}
 export interface ChatSpeechControllerOptions {
-  readSource(): HertaChatSnapshot;
+  readSource(): ChatSpeechSource;
+  /** Main-owned workbench adapter excludes executor, system and thought records. */
+  readWorkbenchSource?(): ChatSpeechSource;
   readSettings(): ChatSpeechSettingsRecord | Promise<ChatSpeechSettingsRecord>;
   writeSettings(expectedRevision: number, value: ChatSpeechSettings): Promise<ChatSpeechSettingsRecord>;
   voices(): readonly ChatSpeechVoice[];
@@ -41,6 +48,10 @@ function exact(value: Record<string, unknown>, keys: readonly string[]): boolean
   return Object.keys(value).length === keys.length && keys.every(key => Object.hasOwn(value, key));
 }
 const FIELDS = ["enabled", "voiceId", "rate", "volume"] as const;
+function validSpeakShape(value: Record<string, unknown>): boolean {
+  const fields = ["type", "chatId", "messageId", "revision", "jobId"];
+  return exact(value, fields) || exact(value, [...fields, "scope"]) && (value.scope === "chat" || value.scope === "workbench");
+}
 /** A pre-R155 value has no `effect` and reads as the dry voice; any other shape is rejected. */
 export function parseChatSpeechSettings(raw: unknown): ChatSpeechSettings | null {
   const value = object(raw);
@@ -68,7 +79,13 @@ export function chatSpeechText(markdown: string): string {
     if (token.type === "table") { const table = token as Tokens.Table; return [table.header, ...table.rows].map(row => row.map(cell => visit(cell.tokens)).join("，")).join("\n") + "\n"; }
     if ("tokens" in token && Array.isArray(token.tokens)) return visit(token.tokens) + (["paragraph", "heading", "blockquote"].includes(token.type) ? "\n" : "");
     if (token.type === "br" || token.type === "space" || token.type === "hr") return "\n";
-    return "text" in token && typeof token.text === "string" ? decode(token.text) : "";
+    // A Markdown soft wrap stays inside its paragraph. Passing it through as a
+    // newline would force the speech segmenter to synthesize two short clips,
+    // even when the provider merely wrapped a word in the middle. Explicit
+    // `br` tokens and block boundaries above retain their deliberate pauses.
+    return "text" in token && typeof token.text === "string" ? decode(token.text)
+      .replace(/(\p{Script=Han})[ \t]*\r?\n[ \t]*(?=\p{Script=Han})/gu, "$1")
+      .replace(/\r?\n/g, " ") : "";
   }).join("");
   const text = visit(lexer(markdown)).replace(/[\x00-\x08\x0b\x0c\x0e-\x1f\x7f-\x9f]/g, " ").replace(/[ \t]+/g, " ").replace(/\n{3,}/g, "\n\n").trim();
   if (!text || text.length > LIMITS.text) throw new Error("text-limit");
@@ -88,6 +105,8 @@ export function createChatSpeechController(deps: ChatSpeechControllerOptions) {
   let settings: ChatSpeechSettingsRecord = { revision: 0, value: { ...DEFAULT_CHAT_SPEECH_SETTINGS } };
   let settingsError: string | undefined, active: Active | null = null, last: ChatSpeechJob | null = null;
   const used = new Set<string>();
+  const readSource = (scope: unknown): ChatSpeechSource => scope === "workbench"
+    ? deps.readWorkbenchSource?.() ?? { activeId: null, revision: 0, messages: [] } : deps.readSource();
   const voices = (): readonly ChatSpeechVoice[] => {
     try { return deps.voices().slice(0, 256).filter(voice => cleanString(voice.id, 120) && cleanString(voice.label, 120)).map(voice => ({ id: voice.id, label: voice.label, ...(cleanString(voice.language, 32) ? { language: voice.language } : {}) })); } catch { return []; }
   };
@@ -109,7 +128,7 @@ export function createChatSpeechController(deps: ChatSpeechControllerOptions) {
   const sourceCurrent = (job: Active): boolean => {
     if (disposed || active !== job || job.abort.signal.aborted || settings.revision !== job.settingsRevision || settingsError) return false;
     if (job.view.kind === "preview") return true;
-    try { const source = deps.readSource(), message = source.messages.find(item => item.id === job.view.messageId);
+    try { const source = readSource(job.view.scope), message = source.messages.find(item => item.id === job.view.messageId);
       return source.activeId === job.view.chatId && source.revision === job.view.sourceRevision
         && message?.role === "assistant" && message.status === "complete" && message.text === job.text;
     } catch { return false; }
@@ -141,6 +160,7 @@ export function createChatSpeechController(deps: ChatSpeechControllerOptions) {
           || !Number.isFinite(audio.durationMs) || audio.durationMs < 0 || Math.abs(audio.durationMs - audio.samples.length / audio.sampleRate * 1000) > 2
           || (bytes += audio.samples.byteLength) > LIMITS.pcmTotalBytes) throw new Error("audio");
         emit({ type: "audio", kind: job.view.kind, chatId: job.view.chatId, messageId: job.view.messageId, sourceRevision: job.view.sourceRevision,
+          scope: job.view.scope, textLength: parts[seq]!.length, textTotal: parts.reduce((sum, part) => sum + part.length, 0),
           jobId: job.view.jobId, seq, samples: audio.samples.slice(), sampleRate: audio.sampleRate, volume: job.settings.volume });
         job.view = { ...job.view, completedUnits: seq + 1 }; notify();
       }
@@ -159,7 +179,7 @@ export function createChatSpeechController(deps: ChatSpeechControllerOptions) {
         if (active?.view.jobId === input.jobId) stop("stopped"); return ok();
       }
       const startingRequest = input.type === "speak" || input.type === "preview";
-      if (startingRequest && (!exact(input, input.type === "preview" ? ["type", "jobId"] : ["type", "chatId", "messageId", "revision", "jobId"]) || !cleanString(input.jobId, 100))) return bad("invalid", "朗读请求无效。");
+      if (startingRequest && (!(input.type === "preview" ? exact(input, ["type", "jobId"]) : validSpeakShape(input)) || !cleanString(input.jobId, 100))) return bad("invalid", "朗读请求无效。");
       const startTicket = startingRequest ? ++startSequence : 0;
       if (startingRequest) pendingStart = { jobId: input.jobId as string, sequence: startTicket };
       await refreshSettings(); if (disposed) return bad("disposed", "朗读服务已关闭。");
@@ -181,17 +201,17 @@ export function createChatSpeechController(deps: ChatSpeechControllerOptions) {
       }
       const preview = input.type === "preview";
       if (!preview && input.type !== "speak") return bad("invalid", "朗读请求无效。");
-      if (!exact(input, preview ? ["type", "jobId"] : ["type", "chatId", "messageId", "revision", "jobId"]) || !cleanString(input.jobId, 100)) return bad("invalid", "朗读请求无效。");
+      if (!(preview ? exact(input, ["type", "jobId"]) : validSpeakShape(input)) || !cleanString(input.jobId, 100)) return bad("invalid", "朗读请求无效。");
       if (settingsError) return bad("storage", settingsError);
       if (saving) return bad("conflict", "语音设置正在保存，请稍后重试。");
-      if (!settings.value.enabled) return bad("disabled", "请先在语音设置中开启手动朗读。");
+      if (!settings.value.enabled) return bad("disabled", "请先在语音设置中开启朗读。");
       if (!availability().available || !voices().some(voice => voice.id === settings.value.voiceId)) return bad("unavailable", "当前声音不可用，请检查语音设置。");
       if (used.has(input.jobId)) return bad("stale", "这次朗读请求已处理，请重新点击朗读。");
       let text = FIXED_PREVIEW, chatId: string | null = null, messageId: string | null = null, revision: number | null = null;
       if (!preview) {
         if (!cleanString(input.chatId, 160) || !cleanString(input.messageId, 160) || !isRevision(input.revision)) return bad("invalid", "朗读请求无效。");
-        let source: HertaChatSnapshot;
-        try { source = deps.readSource(); } catch { return bad("stale", "聊天状态已改变，请重新选择回复。"); }
+        let source: ChatSpeechSource;
+        try { source = readSource(input.scope); } catch { return bad("stale", "聊天状态已改变，请重新选择回复。"); }
         const message = source.messages.find(item => item.id === input.messageId);
         if (source.activeId !== input.chatId || source.revision !== input.revision || message?.role !== "assistant" || message.status !== "complete") return bad("stale", "这条回复已更改或尚未完成，请重新选择。");
         text = message.text; chatId = input.chatId; messageId = input.messageId; revision = input.revision;
@@ -200,7 +220,7 @@ export function createChatSpeechController(deps: ChatSpeechControllerOptions) {
       try { parts = units(chatSpeechText(text)); } catch { return bad("text", "这条回复没有可朗读正文，或超过6000字的朗读上限。"); }
       if (parts.length > LIMITS.units) return bad("text", `这条回复需要超过${LIMITS.units}个朗读片段，请分成较短的回复后再朗读。`);
       stop("stopped"); used.add(input.jobId); if (used.size > 256) used.delete(used.values().next().value!);
-      const job: Active = { view: { jobId: input.jobId, kind: preview ? "preview" : "message", chatId, messageId, sourceRevision: revision, status: "preparing", units: parts.length, completedUnits: 0 }, abort: new AbortController(), text, settings: { ...settings.value }, settingsRevision: settings.revision };
+      const job: Active = { view: { jobId: input.jobId, kind: preview ? "preview" : "message", ...(!preview ? { scope: input.scope === "workbench" ? "workbench" as const : "chat" as const } : {}), chatId, messageId, sourceRevision: revision, status: "preparing", units: parts.length, completedUnits: 0 }, abort: new AbortController(), text, settings: { ...settings.value }, settingsRevision: settings.revision };
       pendingStart = null; active = job; last = null;
       job.timer = setTimeout(() => { if (active === job) stop("failed", "朗读合成超时，已停止。"); }, LIMITS.jobTimeoutMs); job.timer.unref?.();
       notify(); setImmediate(() => { void run(job, parts); }); return ok();

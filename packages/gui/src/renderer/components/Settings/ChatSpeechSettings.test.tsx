@@ -16,7 +16,7 @@ it("R151 settings starts disabled, preserves unsaved choices and never speaks wi
     return { ok: true, snapshot: value };
   });
   render(<HertaBridgeProvider bridge={bridge}><ChatSpeechSettings onControl={control} /></HertaBridgeProvider>);
-  const toggle = await screen.findByRole("switch", { name: "启用手动朗读" });
+  const toggle = await screen.findByRole("switch", { name: "朗读黑塔回复" });
   await waitFor(() => expect(toggle).not.toBeDisabled()); expect(toggle).toHaveAttribute("aria-checked", "false");
   expect(screen.getByRole("button", { name: "试听" })).toBeDisabled();
   fireEvent.click(toggle); fireEvent.change(screen.getByRole("slider", { name: /语速/ }), { target: { value: "1.2" } });

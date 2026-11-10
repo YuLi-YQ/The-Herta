@@ -17,6 +17,14 @@ function clipboard() {
   return writeText;
 }
 describe("message reading", () => {
+  it("R171 paces visible text while copying the complete source", async () => {
+    const write = clipboard();
+    render(<MessageContent text="开头以及尚未浮现的完整正文" displayText="开头" />);
+    expect(screen.getByText("开头")).toBeTruthy();
+    expect(screen.queryByText("开头以及尚未浮现的完整正文")).toBeNull();
+    await act(async () => { fireEvent.click(screen.getByRole("button", { name: "复制原文" })); });
+    expect(write).toHaveBeenCalledWith("开头以及尚未浮现的完整正文");
+  });
   it("R151 renders manual speech beside unchanged text and invokes only an explicit click", () => {
     const speak = vi.fn();
     const { container, rerender } = render(

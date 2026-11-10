@@ -10,6 +10,7 @@ import { createCompactCommands } from "./compact-commands.js";
 import { createHertaChat } from "./herta-chat.js";
 import { createChatSpeechController } from "./chat-speech-controller.js";
 import { createChatSpeechSettingsStore } from "./chat-speech-settings.js";
+import { workbenchSpeechSource } from "./workbench-speech-source.js";
 import { CHAT_LEXICON_OVERRIDES, CHAT_LOCAL_VOICES, CHAT_MODEL_ID, createLocalChatSpeechEngine } from "./tts/chat-local-engine.js";
 import { createChatFileReader } from "./chat-file-import.js";
 import { prepareAttachedImage } from "./prepare-image.js";
@@ -718,6 +719,7 @@ export function createSessionService(
   });
   const chatSpeech = createChatSpeechController({
     readSource: () => hertaChat.snapshot(),
+    readWorkbenchSource: () => workbenchSpeechSource(host?.activeSession ?? null),
     readSettings: chatSpeechSettings.read,
     writeSettings: chatSpeechSettings.write,
     voices: () => CHAT_LOCAL_VOICES,

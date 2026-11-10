@@ -11,6 +11,7 @@ afterEach(() => { for (const controller of controllers.splice(0)) controller.dis
 function fixture() {
   const source: HertaChatSnapshot = { revision: 4, activeId: "chat-a", chats: [], contextStart: 0, contextNote: "", contextCharacters: 0, busy: false, error: null,
     messages: [{ id: "reply-a", role: "assistant", text: "Hello，世界。", at: "2026-11-03", status: "complete", reasoning: "PRIVATE_REASONING", attachments: [{ name: "private.txt", text: "PRIVATE_ATTACHMENT" }] }] };
+  const workbench = { activeId: "task-a" as string | null, revision: 0, messages: [{ id: "3", role: "assistant" as const, status: "complete" as const, text: "黑塔的任务正文。" }] };
   const events: ChatSpeechEvent[] = [], requests: ChatSpeechSynthesisInput[] = [];
   let record: ChatSpeechSettingsRecord = { revision: 2, value: { enabled: true, voiceId: "voice-a", rate: 0.8, volume: 0.4, effect: "none" } };
   const readSettings = vi.fn((): ChatSpeechSettingsRecord | Promise<ChatSpeechSettingsRecord> => record);
@@ -18,10 +19,10 @@ function fixture() {
   const writeSettings = vi.fn(async (expected: number, value: ChatSpeechSettingsRecord["value"]) => {
     if (expected !== record.revision) throw new Error("conflict"); record = { revision: expected + 1, value }; return record;
   });
-  const controller = createChatSpeechController({ readSource: () => source, readSettings, writeSettings,
+  const controller = createChatSpeechController({ readSource: () => source, readWorkbenchSource: () => workbench, readSettings, writeSettings,
     voices: () => [{ id: "voice-a", label: "声音 A" }], engine: { availability: () => ({ available: true }), synthesize, cancel }, emit: event => events.push(event) });
   controllers.push(controller);
-  return { controller, source, events, requests, cancel, synthesize, readSettings, writeSettings, setRecord: (next: ChatSpeechSettingsRecord) => { record = next; },
+  return { controller, source, workbench, events, requests, cancel, synthesize, readSettings, writeSettings, setRecord: (next: ChatSpeechSettingsRecord) => { record = next; },
     speak: (jobId = "job-a") => controller.request({ type: "speak", chatId: source.activeId, messageId: "reply-a", revision: source.revision, jobId }) };
 }
 it("R151 uses only authoritative completed assistant prose, preserves mixed language and reports synthesis rather than playback", async () => {
@@ -36,7 +37,7 @@ it("R151 uses only authoritative completed assistant prose, preserves mixed lang
   expect((await f.speak()).ok).toBe(false); expect(f.requests).toHaveLength(2);
 });
 it("R151 refuses disabled, stale, user, streaming and renderer-text requests without asking the engine", async () => {
-  const f = fixture(); f.setRecord({ revision: 3, value: { ...DEFAULT_CHAT_SPEECH_SETTINGS } });
+  const f = fixture(); f.setRecord({ revision: 3, value: { ...DEFAULT_CHAT_SPEECH_SETTINGS, enabled: false } });
   expect(await f.speak()).toMatchObject({ ok: false, code: "disabled" });
   f.setRecord({ revision: 4, value: { enabled: true, voiceId: "voice-a", rate: 1, volume: 1, effect: "none" } });
   expect(await f.controller.request({ type: "speak", chatId: "other", messageId: "reply-a", revision: 4, jobId: "bad-owner" })).toMatchObject({ ok: false, code: "stale" });
@@ -155,4 +156,31 @@ it("R155 reads a pre-R155 record as the dry voice, sends the saved effect with e
   expect((await f.speak("textured")).ok).toBe(true); await tick(); await tick();
   expect(f.requests.slice(before).length).toBeGreaterThan(0);
   expect(f.requests.slice(before).every(request => request.effect === "terminal_textured")).toBe(true);
+});
+
+it("R171 selects workbench prose from main and binds audio scope and text progress", async () => {
+  const f = fixture();
+  expect(await f.controller.request({ type: "speak", scope: "workbench", chatId: "task-a", messageId: "3", revision: 0, jobId: "wb" })).toMatchObject({ ok: true });
+  await tick(); await tick();
+  expect(f.requests.map(request => request.text)).toEqual(["黑塔的任务正文。"]);
+  expect(f.events.find(event => event.type === "audio")).toMatchObject({ scope: "workbench", chatId: "task-a", messageId: "3", sourceRevision: 0, textLength: 8, textTotal: 8 });
+  expect((await f.controller.request({ type: "state" })).snapshot.job).toMatchObject({ scope: "workbench", status: "synthesized" });
+});
+it("R171 refuses unknown scopes and cannot select a chat message through the workbench lane", async () => {
+  const f = fixture();
+  expect(await f.controller.request({ type: "speak", scope: "executor", chatId: "task-a", messageId: "3", revision: 0, jobId: "bad" })).toMatchObject({ ok: false, code: "invalid" });
+  expect(await f.controller.request({ type: "speak", scope: "workbench", chatId: "chat-a", messageId: "reply-a", revision: 4, jobId: "wrong" })).toMatchObject({ ok: false, code: "stale" });
+  expect(f.synthesize).not.toHaveBeenCalled();
+});
+it("R171 drops a late workbench result after switching tasks or editing its authoritative text", async () => {
+  const f = fixture(); let finish!: (value: SynthesizedAudio) => void;
+  f.synthesize.mockImplementation(async () => await new Promise(resolve => { finish = resolve; }));
+  await f.controller.request({ type: "speak", scope: "workbench", chatId: "task-a", messageId: "3", revision: 0, jobId: "switch" });
+  await tick(); f.workbench.activeId = "other-task"; finish(audio()); await tick();
+  expect(f.events.some(event => event.type === "audio")).toBe(false);
+  expect((await f.controller.request({ type: "state" })).snapshot.job).toMatchObject({ status: "stopped" });
+  f.workbench.activeId = "task-a";
+  await f.controller.request({ type: "speak", scope: "workbench", chatId: "task-a", messageId: "3", revision: 0, jobId: "edit" });
+  await tick(); f.workbench.messages[0]!.text = "Changed"; finish(audio()); await tick();
+  expect(f.events.some(event => event.type === "audio")).toBe(false);
 });

@@ -31,16 +31,24 @@ afterEach(async () => {
 });
 
 describe("chat speech settings persistence", () => {
-  it("reads disabled defaults without creating storage and persists an explicit save across restart", async () => {
+  it("reads enabled defaults without creating storage and persists an explicit save across restart", async () => {
     const f = await fixture();
     expect(await f.store.read()).toEqual({ revision: 0, value: DEFAULT_CHAT_SPEECH_SETTINGS });
     expect(await fs.readdir(f.root)).toEqual([]);
+    expect(DEFAULT_CHAT_SPEECH_SETTINGS).toMatchObject({ enabled: true, voiceId: "herta-e72" });
 
     const saved = await f.store.write(0, selected);
     expect(saved).toEqual({ revision: 1, value: selected });
     expect(JSON.parse(await fs.readFile(f.file, "utf8"))).toEqual({ schemaVersion: 1, revision: 1, value: selected });
     expect(await createChatSpeechSettingsStore(f.file).read()).toEqual(saved);
     expect(await fs.readdir(dirname(f.file))).toEqual(["chat-speech.json"]);
+  });
+
+  it("keeps an explicitly disabled setting across restart despite enabled defaults", async () => {
+    const f = await fixture();
+    const value = { ...selected, enabled: false };
+    await f.store.write(0, value);
+    expect((await createChatSpeechSettingsStore(f.file).read()).value).toEqual(value);
   });
 
   it("rejects a stale save after an external edit even when the on-disk revision was not incremented", async () => {

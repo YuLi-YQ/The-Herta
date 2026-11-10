@@ -1,4 +1,4 @@
-import { describe, expect, it, vi } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import { createChatSpeechClient } from "./chat-speech-client.js";
 import type { ChatSpeechEvent, ChatSpeechReply, ChatSpeechRequest, ChatSpeechSnapshot } from "../../shared/chat-speech.js";
 import type { createChatSpeechPlayer } from "./chat-speech-player.js";
@@ -7,19 +7,61 @@ const snapshot = (): ChatSpeechSnapshot => ({ settingsRevision: 1,
   settings: { enabled: true, voiceId: "local-one", rate: 1, volume: .8, effect: "none" },
   voices: [{ id: "local-one", label: "本地音色" }], availability: { available: true }, job: null });
 async function setup() {
-  let event!: (value: ChatSpeechEvent) => void, playback!: Parameters<typeof createChatSpeechPlayer>[0], sequence = 0;
+  let event!: (value: ChatSpeechEvent) => void, playback!: Parameters<typeof createChatSpeechPlayer>[0], progress!: NonNullable<Parameters<typeof createChatSpeechPlayer>[2]>, sequence = 0;
   const current = snapshot();
   const call = vi.fn(async (_request: ChatSpeechRequest): Promise<ChatSpeechReply> => ({ ok: true, snapshot: current }));
   const player = { prepare: vi.fn(async () => true), enqueue: vi.fn(() => true), finish: vi.fn(), stop: vi.fn(), dispose: vi.fn() };
   const client = createChatSpeechClient({ chatSpeech: call, onChatSpeech: listener => { event = listener; return () => {}; } },
-    notify => { playback = notify; return player; }, () => `job-${++sequence}`);
+    (notify, _context, onProgress) => { playback = notify; progress = onProgress!; return player; }, () => `job-${++sequence}`);
   const disconnect = client.connect(); await Promise.resolve(); await Promise.resolve();
   client.setChatOwner({ chatId: "chat-a", revision: 3, owns: true });
   const audio = (jobId: string, seq = 0): ChatSpeechEvent => ({ type: "audio", kind: "message", chatId: "chat-a", messageId: "answer-a",
     sourceRevision: 3, jobId, seq, samples: new Int16Array([1, 2]), sampleRate: 24000, volume: .8 });
-  return { client, call, player, disconnect, current, audio, event: (value: ChatSpeechEvent) => event(value), playback: (...args: Parameters<typeof playback>) => playback(...args) };
+  return { client, call, player, disconnect, current, audio, event: (value: ChatSpeechEvent) => event(value), playback: (...args: Parameters<typeof playback>) => playback(...args), progress: (...args: Parameters<typeof progress>) => progress(...args) };
 }
 describe("R151 manual speech ownership", () => {
+  afterEach(() => vi.useRealTimers());
+  it("R171 retries a background model probe only three times and cancels retries on disconnect", async () => {
+    vi.useFakeTimers();
+    const current = { ...snapshot(), availability: { available: false } };
+    const call = vi.fn(async (): Promise<ChatSpeechReply> => ({ ok: true, snapshot: current }));
+    const player = { prepare: vi.fn(async () => true), enqueue: vi.fn(() => true), finish: vi.fn(), stop: vi.fn(), dispose: vi.fn() };
+    const client = createChatSpeechClient({ chatSpeech: call, onChatSpeech: () => () => {} }, () => player);
+    const disconnect = client.connect(); await vi.advanceTimersByTimeAsync(10000);
+    expect(call).toHaveBeenCalledTimes(4); expect(vi.getTimerCount()).toBe(0);
+    disconnect();
+    const disconnectAgain = client.connect(); await vi.advanceTimersByTimeAsync(0);
+    expect(vi.getTimerCount()).toBe(1); disconnectAgain();
+    expect(vi.getTimerCount()).toBe(0); await vi.advanceTimersByTimeAsync(10000);
+    expect(call).toHaveBeenCalledTimes(5);
+  });
+  it("R171 follows playback rather than synthesis and rejects late progress", async () => {
+    const f = await setup(); await f.client.startMessage("chat-a", "answer-a", 3);
+    f.event({ ...f.audio("job-1"), textLength: 20, textTotal: 100 } as ChatSpeechEvent);
+    f.event({ ...f.audio("job-1", 1), textLength: 80, textTotal: 100 } as ChatSpeechEvent);
+    expect(f.client.getSnapshot().progress).toBe(0);
+    f.progress("job-1", 0, .5); expect(f.client.getSnapshot().progress).toBe(.1);
+    f.progress("job-1", 1, .5); expect(f.client.getSnapshot().progress).toBe(.6);
+    f.progress("job-1", 0, 1); expect(f.client.getSnapshot().progress).toBe(.6);
+    f.client.stop(); f.progress("job-1", 1, 1);
+    expect(f.client.getSnapshot()).toMatchObject({ phase: "stopped", progress: 1 });
+    f.disconnect();
+  });
+  it("R171 keeps workbench and chat identities separate and settings ends either lane", async () => {
+    const f = await setup();
+    f.client.setWorkbenchOwner({ chatId: "chat-a", revision: 3, owns: true });
+    await f.client.startMessage("chat-a", "answer-a", 3, "workbench");
+    expect(f.call).toHaveBeenCalledWith({ type: "speak", chatId: "chat-a", messageId: "answer-a", revision: 3, jobId: "job-1", scope: "workbench" });
+    f.event(f.audio("job-1")); expect(f.player.enqueue).not.toHaveBeenCalled();
+    f.event({ ...f.audio("job-1"), scope: "workbench" } as ChatSpeechEvent);
+    expect(f.player.enqueue).toHaveBeenCalledOnce();
+    f.client.setChatOwner({ chatId: "other", revision: 10, owns: false });
+    expect(f.client.getSnapshot().phase).toBe("preparing");
+    f.client.setPreviewActive(true);
+    expect(f.client.getSnapshot().phase).toBe("stopped");
+    f.event({ ...f.audio("job-1", 1), scope: "workbench" } as ChatSpeechEvent);
+    expect(f.player.enqueue).toHaveBeenCalledOnce(); f.disconnect();
+  });
   it("accepts early audio but rejects duplicates, wrong revision, old jobs and late acknowledgements", async () => {
     const f = await setup(); let finish!: (reply: ChatSpeechReply) => void;
     f.call.mockImplementationOnce(async request => {

@@ -6,7 +6,7 @@ import { SettingRow } from "./SettingRow.js";
 import { Toggle } from "./Toggle.js";
 import "./chat-speech-settings.css";
 
-/** Manual chat speech only. No automatic playback, model download or cloud controls. */
+/** Local Herta replies share one playback lane; executor results remain silent. */
 export function ChatSpeechSettings({ active = true, onControl }: {
   readonly active?: boolean;
   readonly onControl?: (control: ProviderEditorControl) => void;
@@ -59,9 +59,9 @@ export function ChatSpeechSettings({ active = true, onControl }: {
           the voice cannot play yet stays above the rows, in words. */}
       {unavailable && <p className="settings-note" role="status">{unavailable}</p>}
       {!client.supported && <p role="status">当前应用尚未提供聊天朗读，请更新后再试。</p>}
-      <SettingRow title="启用手动朗读" description="黑塔回复下方提供朗读与停止按钮。"
-        hint="手动朗读独立聊天中已完成的回复。文字照常显示，只有点击“朗读”才会出声。默认关闭。"
-        control={<Toggle ariaLabel="启用手动朗读" checked={draft.enabled} disabled={disabled || !voices.length}
+      <SettingRow title="朗读黑塔回复" description="新回复自动朗读，文字跟随语音逐步显示。"
+        hint="默认开启。工作台与聊天中的黑塔正文会朗读；执行器、差分协助处理器、思考和代码不朗读。旧回复可手动重听，停止朗读会显示完整正文。"
+        control={<Toggle ariaLabel="朗读黑塔回复" checked={draft.enabled} disabled={disabled || !voices.length}
           onChange={enabled => edit({ enabled, voiceId: draft.voiceId || voices[0]?.id || "" })} />} />
       <SettingRow title="音色" controlId="chat-speech-voice" control={
         <select id="chat-speech-voice" value={knownVoice ? draft.voiceId : ""} disabled={disabled || !voices.length}

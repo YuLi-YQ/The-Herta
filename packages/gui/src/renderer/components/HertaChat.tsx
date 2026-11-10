@@ -17,6 +17,7 @@ import {
 } from "../../shared/herta-chat.js";
 import { useHertaBridge } from "../context/HertaBridgeContext.js";
 import { useChatSpeech } from "../voice/useChatSpeech.js";
+import { useAutoSpeech } from "../voice/useAutoSpeech.js";
 import { useFollowOutput } from "../hooks/useFollowOutput.js";
 import { useResponsiveSidebar } from "../hooks/useResponsiveSidebar.js";
 import { WaitingStatus } from "./WaitingStatus.js";
@@ -249,12 +250,16 @@ export function HertaChat({
     speech.setChatOwner({ chatId: state.activeId, revision: state.revision, owns: !settingsOpen });
   }, [speech, state.activeId, state.revision, settingsOpen]);
   useLayoutEffect(() => () => { speech.setChatOwner({ chatId: null, revision: -1, owns: false }); }, [speech]);
+  const spokenText = useAutoSpeech({ client: speech, view: speechView, scope: "chat",
+    sourceId: state.activeId, revision: state.revision, active: visible && !settingsOpen,
+    messages: state.messages.filter(m => m.role === "assistant" && (m.status === "complete" || m.status === "streaming"))
+      .map(m => ({ id: m.id, text: m.text, complete: m.status === "complete" })) });
   // R160: reading is offered only once it is switched on in settings (a
   // settings error still shows, disabled, so the failure stays visible).
   // Progress and failures belong to the message being read; "朗读完成" lets
   // its row hide again.
   const messageSpeech = (messageId: string): MessageSpeech | undefined => {
-    const own = speechView.owner?.kind === "message" && speechView.owner.chatId === state.activeId
+    const own = speechView.owner?.kind === "message" && (speechView.owner.scope ?? "chat") === "chat" && speechView.owner.chatId === state.activeId
       && speechView.owner.messageId === messageId && speechView.owner.sourceRevision === state.revision;
     const speaking = own && (speechView.phase === "preparing" || speechView.phase === "playing");
     const failed = own && speechView.phase === "failed";
@@ -1148,6 +1153,7 @@ export function HertaChat({
                   {m.text && (
                     <MessageContent
                       text={m.text}
+                      displayText={m.role === "assistant" ? spokenText(m.id, m.text) : m.text}
                       at={m.at}
                       speech={m.role === "assistant" && m.status === "complete" && speech.supported ? messageSpeech(m.id) : undefined}
                       streaming={m.status === "streaming"}

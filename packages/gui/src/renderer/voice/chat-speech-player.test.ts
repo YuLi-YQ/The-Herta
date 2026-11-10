@@ -1,4 +1,4 @@
-import { describe, expect, it, vi } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import { createChatSpeechPlayer } from "./chat-speech-player.js";
 
 function audio() {
@@ -10,6 +10,27 @@ function audio() {
   return { sources, context, make: () => context as unknown as AudioContext };
 }
 describe("R151 isolated manual audio player", () => {
+  afterEach(() => vi.useRealTimers());
+  it("R171 measures progress using the audio clock, waits for queued audio, and clears its timer", async () => {
+    vi.useFakeTimers();
+    const f = audio(), notify = vi.fn(), progress = vi.fn();
+    const player = createChatSpeechPlayer(notify, f.make, progress);
+    await player.prepare("one");
+    player.enqueue("one", new Int16Array(8000), 8000, 1, 0);
+    player.enqueue("one", new Int16Array(8000), 8000, 1, 1);
+    vi.advanceTimersByTime(800);
+    expect(progress).toHaveBeenLastCalledWith("one", 0, 0);
+    expect(progress.mock.calls.some(([, seq]) => seq === 1)).toBe(false);
+    f.context.currentTime = .5; vi.advanceTimersByTime(80);
+    expect(progress).toHaveBeenLastCalledWith("one", 0, .5);
+    f.context.currentTime = 1.25; vi.advanceTimersByTime(80);
+    expect(progress).toHaveBeenLastCalledWith("one", 1, .25);
+    player.stop("one");
+    expect(vi.getTimerCount()).toBe(0);
+    const count = progress.mock.calls.length; vi.advanceTimersByTime(800);
+    expect(progress).toHaveBeenCalledTimes(count);
+    player.dispose();
+  });
   it("finishes only after all scheduled buffers end and stale stops cannot silence a newer job", async () => {
     const f = audio(), notify = vi.fn(), player = createChatSpeechPlayer(notify, f.make);
     await player.prepare("one");
