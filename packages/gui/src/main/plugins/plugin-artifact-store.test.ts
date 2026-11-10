@@ -196,7 +196,10 @@ describe("persistent plugin text artifacts", () => {
     const f = await fixture(), saved = await f.store.create(owner, producer, "run", input, f.context), file = join(folder(f.profile), saved.id + ".json");
     await fs.link(file, join(f.root, "external-link"));
     await expect(f.store.read(owner, saved.id, f.context)).rejects.toMatchObject({ reason: "damaged" });
-    await expect(f.store.create(owner, producer, "run", input, f.context)).rejects.toMatchObject({ reason: "damaged" });
+    // A write first asks the storage coordinator for budget; it refuses to account for a
+    // file whose other hard-link name lies outside the plugin namespaces (unavailable)
+    // before the store's own integrity check would call the record damaged.
+    await expect(f.store.create(owner, producer, "run", input, f.context)).rejects.toMatchObject({ reason: "unavailable" });
     const outside = join(f.root, "outside"); await fs.mkdir(outside); await fs.writeFile(join(outside, "untouched"), "outside");
     const different = { scope: "chat", target: "linked-owner" } as const; await fs.symlink(outside, folder(f.profile, different), "junction");
     await expect(f.store.list(different, f.context)).rejects.toMatchObject({ reason: "damaged" });

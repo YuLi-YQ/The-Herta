@@ -79,6 +79,7 @@ describe("unified plugin storage budget", () => {
     expect(snapshot).toMatchObject({ status: "ready", usedBytes: 117, fileCount: 9, categories: [
       { id: "packages", usedBytes: 26, fileCount: 4 }, { id: "private-data", usedBytes: 30, fileCount: 2 },
       { id: "artifacts", usedBytes: 19, fileCount: 1 }, { id: "proposals", usedBytes: 42, fileCount: 2 },
+      { id: "workshop", usedBytes: 0, fileCount: 0 },
     ] });
     expect(read).not.toHaveBeenCalled(); expect(JSON.stringify(snapshot)).not.toContain(f.profile);
     expect(Object.isFrozen(snapshot)).toBe(true); expect(Object.isFrozen(snapshot.categories[0])).toBe(true);

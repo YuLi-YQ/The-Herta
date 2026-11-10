@@ -704,15 +704,17 @@ export function createSessionService(
     {isWorkbenchBusy: () => Boolean(host?.activeSession?.turnInFlight)},
   );
   const chatSpeechSettings = createChatSpeechSettingsStore(join(app.getPath("userData"), "chat-speech.json"));
+  // Installed or not comes from install-mode.ts, never from Electron directly.
+  const install = installMode();
   const chatSpeechEngine = createLocalChatSpeechEngine({
-    modelRoot: app.isPackaged
-      ? join(process.resourcesPath, "tts", CHAT_MODEL_ID)
+    modelRoot: install.installed
+      ? join(install.resourcesPath, "tts", CHAT_MODEL_ID)
       : join(app.getAppPath(), "..", "..", "data", "tts", CHAT_MODEL_ID),
-    lexiconOverrides: app.isPackaged
-      ? join(process.resourcesPath, "tts", CHAT_LEXICON_OVERRIDES)
+    lexiconOverrides: install.installed
+      ? join(install.resourcesPath, "tts", CHAT_LEXICON_OVERRIDES)
       : join(app.getAppPath(), "resources", "tts", CHAT_LEXICON_OVERRIDES),
     workerPath: join(__dirname, "tts-worker.cjs"),
-    startDir: app.getAppPath(), isPackaged: app.isPackaged, resourcesPath: process.resourcesPath,
+    startDir: app.getAppPath(), isPackaged: install.installed, resourcesPath: install.resourcesPath,
   });
   const chatSpeech = createChatSpeechController({
     readSource: () => hertaChat.snapshot(),

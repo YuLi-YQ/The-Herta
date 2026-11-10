@@ -148,7 +148,7 @@ it("opens persisted output after a failed run without treating it as a successfu
   setup(async input=>input.kind==="run"?{ok:true,run:failed}:list,{onOpenOutputs});
   await choose();fireEvent.click(screen.getByRole("button",{name:"开始运行"}));
   fireEvent.click(await screen.findByRole("button",{name:"查看已保存文件与提案"}));expect(onOpenOutputs).toHaveBeenCalledOnce();
-  expect(screen.getByRole("alert")).toHaveTextContent("插件处理失败");expect(screen.queryByRole("button",{name:"追加到草稿"})).toBeNull();
+  expect(screen.getByRole("alert")).toHaveTextContent("插件未能完成这次操作");expect(screen.queryByRole("button",{name:"追加到草稿"})).toBeNull();
 });
 
 it("does not run on selection or insert/send on completion; insertion is a separate explicit action", async () => {

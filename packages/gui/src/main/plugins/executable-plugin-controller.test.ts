@@ -379,7 +379,8 @@ describe("plugin network controller wiring",()=>{
     let decide!:(allow:boolean)=>void;const pending=new Promise<boolean>(resolve=>{decide=resolve});
     const network=fakeNetwork(),f=await fixture(["network.request"],undefined,true,{network,authorize:()=>pending});try{
       runView(await f.controller.request(f.input));const call=f.runtime.tasks[0]!.broker.call("network.request",requestJson);
-      await settle();expect(f.applyCalls()).toBe(1);expect(network.request).not.toHaveBeenCalled();
+      // The lease is taken after asynchronous owner checks, not within one macrotask.
+      await vi.waitFor(()=>expect(f.applyCalls()).toBe(1));expect(network.request).not.toHaveBeenCalled();
       decide(false);expect(await call).toMatchObject({ok:false,code:"capability-denied"});expect(network.request).not.toHaveBeenCalled();
     }finally{f.controller.dispose();}
   });

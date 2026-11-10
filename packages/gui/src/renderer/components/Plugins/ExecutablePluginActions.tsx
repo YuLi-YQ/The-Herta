@@ -125,7 +125,7 @@ export function ExecutablePluginActions({ scope, target, draft, draftRevision = 
     return unsupported ? `暂不支持：${executableCapabilityLabel(unsupported)}` : "";
   }
   async function show() {
-    if (opened) { invalidate(); setOpened(false); reportOpen.current?.(false); setRunBusy(false); setInserting(false); setSelectingView(false); setRun(undefined); setViewOrigin(undefined); setViewReadOnly(false); toggle.current?.focus(); return; }
+    if (opened) { invalidate(); setOpened(false); reportOpen.current?.(false); setRunBusy(false); setInserting(false); setSelectingView(false); setRun(undefined); setViewOrigin(undefined); setViewReadOnly(false); toggle.current?.focus({ preventScroll: true }); return; }
     if (!api || disabled || !target) return;
     const token = ++generation.current; setOpened(true); reportOpen.current?.(true); setSelected(undefined); setLoading(true); setItems([]); setAvailable([]); setError(""); setRun(undefined);
     setViewOrigin(undefined); setViewReadOnly(false); setSelectingView(false);

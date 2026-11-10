@@ -8,6 +8,15 @@ import { PRODUCT_PROFILE } from "../shared/product-profile.js";
 const checks = vi.hoisted(() => ({
   createHost: vi.fn(),
   localSynth: vi.fn(),
+  // The standalone chat's manual reading builds one local synthesizer when the service is created.
+  chatSynth: {
+    available: vi.fn(() => false),
+    status: vi.fn(() => ({ bundle: false, runtime: false, enabled: true, failed: false, running: false, modelRoot: null })),
+    synthesize: vi.fn(),
+    cancel: vi.fn(),
+    stopWorker: vi.fn(),
+    dispose: vi.fn(),
+  },
   modelService: vi.fn(),
   cloudVoice: vi.fn(),
   cloudSynth: vi.fn(),
@@ -54,6 +63,10 @@ vi.mock("./provider-settings.js", () => ({
   acquireTurnProviders: vi.fn(() => {
     throw new Error("No configured Provider");
   }),
+  // The plugin workshop's generator captures this at construction.
+  acquireChatProvider: vi.fn(() => {
+    throw new Error("No configured Provider");
+  }),
   recordImageRequestRefused: checks.recordRefused,
 }));
 vi.mock("./settings-ipc.js", () => ({
@@ -96,7 +109,10 @@ vi.mock("./voice-path.js", () => ({ resolveVoiceRoot: checks.voiceRoot }));
 
 import { appWorkspaceRoot, createSessionService } from "./session-service.js";
 
-beforeEach(() => vi.clearAllMocks());
+beforeEach(() => {
+  vi.clearAllMocks();
+  checks.localSynth.mockReturnValue(checks.chatSynth);
+});
 function trustedWindow() {
   const frame = {
     url: pathToFileURL(join(process.cwd(), "out/renderer/index.html")).href,
@@ -181,8 +197,11 @@ it("boots the personal session host without constructing voice services or makin
   expect(checks.recordRefused).toHaveBeenCalledWith(refused);
   expect(config.dream.enabled).toBe(false);
   expect(send).toHaveBeenCalledWith(EVT.reset, { noSession: true });
+  // The chat's manual reading is the only speech object: one local engine without
+  // effects, nothing synthesized at boot. No voice service or voice request exists.
+  expect(checks.localSynth).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({ effect: "none" }));
+  expect(checks.chatSynth.synthesize).not.toHaveBeenCalled();
   for (const factory of [
-    checks.localSynth,
     checks.modelService,
     checks.cloudVoice,
     checks.cloudSynth,

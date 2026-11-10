@@ -397,7 +397,7 @@ describe("uncertain host application recovery", () => {
     finally { release.resolve(false); await applying; }
     expect((await applying).proposal.status).toBe("denied"); expect(await fs.readFile(f.file(), "utf8")).toBe("old\n");
   });
-  it("reads a live persisted intent as applying until its actual writer settles", async () => {
+  it("keeps a live persisted intent as applying on disk and queues same-owner reads until its actual writer settles", async () => {
     const f = await fixture(), p = await f.create(), entered = deferred<void>(), release = deferred<void>(), original = fs.open.bind(fs);
     vi.spyOn(fs, "open").mockImplementation(async (path, flags, mode) => {
       if (flags === "wx" && basename(String(path)).startsWith(".herta-plugin-")) { entered.resolve(); await release.promise; }
@@ -405,10 +405,15 @@ describe("uncertain host application recovery", () => {
     });
     const applying = f.service.apply(owner, p.id, { workspaceRoot: f.root, guard: f.guard, authorize: async () => true });
     await entered.promise;
+    // Reads of the same owner share the apply's queue, so this one waits for the writer
+    // instead of relabeling the live intent; only a restarted service calls it needs-review.
+    let settled = false; const read = f.service.read(owner, p.id, f.guard).then(record => { settled = true; return record; });
     try {
-      expect((await f.service.read(owner, p.id, f.guard)).proposal.status).toBe("applying");
       expect(JSON.parse(await fs.readFile(f.record(p.id), "utf8")).content.proposal.status).toBe("applying");
+      await new Promise(resolve => setTimeout(resolve, 50)); expect(settled).toBe(false);
+      expect(await fs.readFile(f.file(), "utf8")).toBe("old\n");
     } finally { release.resolve(); await applying; }
     expect((await applying).proposal.status).toBe("applied");
+    expect((await read).proposal.status).toBe("applied"); expect(await fs.readFile(f.file(), "utf8")).toBe("new\n");
   });
 });
