@@ -23,6 +23,42 @@ const owned = (props: Input, id: string, phase: ChatSpeechView["phase"], positio
 });
 afterEach(() => vi.useRealTimers());
 
+it("R175 a manual replay releases an interrupted automatic reply without stopping the replay or blocking the queue", async () => {
+  vi.useFakeTimers();
+  const f = fixture("workbench");
+  f.props.messages = [message("1")];
+  const hook = renderHook(useAutoSpeech, { initialProps: f.props });
+  const first = { ...f.props, messages: [message("1"), message("5")] };
+  hook.rerender(first);
+  hook.rerender({ ...first, view: owned(first, "5", "playing", 10) });
+  expect(hook.result.current("5", text)).toBe(text.slice(0, 26));
+  // The user's click has already replaced the audio lane with a historical reply.
+  const replay = { ...first, view: owned(first, "1", "playing", 10), messages: [...first.messages, message("6")] };
+  hook.rerender(replay);
+  expect(hook.result.current("5", text)).toBe(text);
+  expect(hook.result.current("6", text)).toBe(text);
+  await act(async () => { await vi.advanceTimersByTimeAsync(16000); });
+  expect(f.stop).not.toHaveBeenCalled();
+  expect(f.startMessage).toHaveBeenCalledTimes(1);
+  hook.rerender({ ...replay, view: owned(replay, "1", "completed") });
+  expect(f.startMessage).toHaveBeenCalledTimes(2);
+  expect(f.startMessage).toHaveBeenLastCalledWith("source-a", "6", 1, "workbench", false);
+});
+
+it("R175 an old completed owner does not cancel a new automatic request before its owner arrives", () => {
+  const f = fixture("workbench");
+  f.props.messages = [message("1")];
+  f.props.view = owned(f.props, "1", "completed");
+  const hook = renderHook(useAutoSpeech, { initialProps: f.props });
+  const next = { ...f.props, messages: [message("1"), message("5")] };
+  hook.rerender(next);
+  expect(f.startMessage).toHaveBeenCalledExactlyOnceWith("source-a", "5", 1, "workbench", false);
+  expect(hook.result.current("5", text)).toBe(text.slice(0, 16));
+  hook.rerender({ ...next, view: owned(next, "5", "playing", 10) });
+  expect(hook.result.current("5", text)).toBe(text.slice(0, 26));
+  expect(f.stop).not.toHaveBeenCalled();
+});
+
 it("R174 a second reply in the same workbench shows its text while the first is read", () => {
   const f = fixture("workbench");
   const hook = renderHook(useAutoSpeech, { initialProps: f.props });

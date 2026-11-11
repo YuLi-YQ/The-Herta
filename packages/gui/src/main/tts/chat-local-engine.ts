@@ -76,6 +76,7 @@ export function createLocalChatSpeechEngine(options: { modelRoot: string; worker
       try {
         const audio = await synthesizer.synthesize({ utteranceId: input.utteranceId, seq: input.seq, text: input.text, lang: input.lang,
           speakerId: voice.speakerId, speed: input.rate, effect: input.effect });
+        if (signal.aborted || current !== input.utteranceId) return null;
         // Not stopped by us, yet no audio: the worker may be stuck, so the next unit starts a new one.
         if (audio === null && !signal.aborted && current === input.utteranceId) synthesizer.stopWorker();
         return audio;
@@ -84,6 +85,7 @@ export function createLocalChatSpeechEngine(options: { modelRoot: string; worker
     },
     cancel: drop,
     warm() { synthesizer.warm(); },
+    suspend() { current = null; synthesizer.stopWorker(); },
   };
   return { engine, dispose: () => { current = null; synthesizer.dispose(); } };
 }

@@ -15,16 +15,36 @@ function fixture() {
   const events: ChatSpeechEvent[] = [], requests: ChatSpeechSynthesisInput[] = [];
   let record: ChatSpeechSettingsRecord = { revision: 2, value: { enabled: true, voiceId: "voice-a", rate: 0.8, volume: 0.4, effect: "none" } };
   const readSettings = vi.fn((): ChatSpeechSettingsRecord | Promise<ChatSpeechSettingsRecord> => record);
-  const cancel = vi.fn(), warm = vi.fn(), synthesize = vi.fn(async (request: ChatSpeechSynthesisInput, _signal: AbortSignal) => { requests.push(request); return audio() as SynthesizedAudio | null; });
+  const cancel = vi.fn(), warm = vi.fn(), suspend = vi.fn(), synthesize = vi.fn(async (request: ChatSpeechSynthesisInput, _signal: AbortSignal) => { requests.push(request); return audio() as SynthesizedAudio | null; });
   const writeSettings = vi.fn(async (expected: number, value: ChatSpeechSettingsRecord["value"]) => {
     if (expected !== record.revision) throw new Error("conflict"); record = { revision: expected + 1, value }; return record;
   });
   const controller = createChatSpeechController({ readSource: () => source, readWorkbenchSource: () => workbench, readSettings, writeSettings,
-    voices: () => [{ id: "voice-a", label: "声音 A" }], engine: { availability: () => ({ available: true }), synthesize, cancel, warm }, emit: event => events.push(event) });
+    voices: () => [{ id: "voice-a", label: "声音 A" }], engine: { availability: () => ({ available: true }), synthesize, cancel, warm, suspend }, emit: event => events.push(event) });
   controllers.push(controller);
-  return { controller, source, workbench, events, requests, cancel, warm, synthesize, readSettings, writeSettings, setRecord: (next: ChatSpeechSettingsRecord) => { record = next; },
+  return { controller, source, workbench, events, requests, cancel, warm, suspend, synthesize, readSettings, writeSettings, setRecord: (next: ChatSpeechSettingsRecord) => { record = next; },
     speak: (jobId = "job-a") => controller.request({ type: "speak", chatId: source.activeId, messageId: "reply-a", revision: source.revision, jobId }) };
 }
+it.each(["off", "muted"] as const)("R175 %s settings release the resident model and a later audible reading can warm again", async mode => {
+  const f = fixture();
+  await f.speak("before"); await tick(); await tick();
+  expect(f.suspend).not.toHaveBeenCalled();
+  const value = { enabled: mode !== "off", voiceId: "voice-a", rate: 1, volume: mode === "muted" ? 0 : 0.4, effect: "none" as const };
+  expect(await f.controller.request({ type: "settings", expectedRevision: 2, value })).toMatchObject({ ok: true });
+  expect(f.suspend).toHaveBeenCalledOnce();
+  const before = f.synthesize.mock.calls.length;
+  expect(await f.controller.request({ type: "preview", jobId: "silent" })).toMatchObject({ ok: false, code: "disabled" });
+  expect(f.synthesize.mock.calls.length).toBe(before);
+  expect(await f.controller.request({ type: "settings", expectedRevision: 3, value: { ...value, enabled: true, volume: 0.4 } })).toMatchObject({ ok: true });
+  expect(await f.speak("after")).toMatchObject({ ok: true }); await tick(); await tick();
+  expect(f.synthesize.mock.calls.length).toBeGreaterThan(before);
+});
+it("R175 externally muted settings release an already warmed model", async () => {
+  const f = fixture(); await f.controller.warm();
+  f.setRecord({ revision: 3, value: { enabled: true, voiceId: "voice-a", rate: 1, volume: 0, effect: "none" } });
+  await f.controller.request({ type: "state" });
+  expect(f.suspend).toHaveBeenCalledOnce();
+});
 it("R151 uses only authoritative completed assistant prose, preserves mixed language and reports synthesis rather than playback", async () => {
   const f = fixture(); f.source.messages[0]!.text = "# Hello **世界**\n\n[你好 world](https://private.invalid) 和 `TypeScript`。\n\n```js\nPRIVATE_CODE\n```\n\n![PRIVATE_ALT](https://private.invalid/image)";
   const reply = await f.speak(); expect(reply.ok).toBe(true); expect(f.requests).toHaveLength(0);

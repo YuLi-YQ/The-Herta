@@ -95,6 +95,20 @@ it("R172 keeps the worker loaded between readings and restarts it only when a un
   } finally { chat.dispose(); }
 });
 
+it("R175 suspend unloads the worker and drops in-flight audio without preventing later warmup", async () => {
+  const chat = engine(tmp());
+  let finish!: (value: Awaited<ReturnType<typeof synthesize>>) => void;
+  synthesize.mockImplementationOnce(() => new Promise(resolve => { finish = resolve; }));
+  const pending = chat.engine.synthesize({ utteranceId: "old", seq: 0, text: "测试正文。", lang: "zh", voiceId: "herta-e72", rate: 1.2, effect: "none" }, new AbortController().signal);
+  chat.engine.suspend!();
+  expect(stopWorker).toHaveBeenCalledOnce();
+  finish({ samples: new Int16Array(24), sampleRate: 24000, durationMs: 1 });
+  expect(await pending).toBeNull();
+  chat.engine.warm!(); expect(warm).toHaveBeenCalledOnce();
+  expect(await chat.engine.synthesize({ utteranceId: "new", seq: 0, text: "新正文。", lang: "zh", voiceId: "herta-e72", rate: 1.2, effect: "none" }, new AbortController().signal)).not.toBeNull();
+  chat.dispose();
+});
+
 /** Shape of one row the frontend can use: 1-3 phone tokens and a tone per syllable, "/" only between words,
  *  and one syllable per character (an erhua R folds 儿 into the syllable before it). */
 function rowProblem(word: string, tokens: string[]): string | null {

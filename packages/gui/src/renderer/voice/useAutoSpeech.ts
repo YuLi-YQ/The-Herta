@@ -24,7 +24,8 @@ export function useAutoSpeech({ client, view, scope, sourceId, revision, active,
   const track = useRef({ sourceId, seen: new Set<string>(), pending: new Set<string>(),
     /** Waiting for a voice that is busy elsewhere: read later, but shown in full meanwhile. */
     shown: new Set<string>(),
-    started: null as string | null, highWater: -1, enabled: false, initialized: false });
+    started: null as string | null, startedOwnerSeen: false,
+    highWater: -1, enabled: false, initialized: false });
   const config = view.snapshot;
   const enabled = active && client.supported && !!config?.settings.enabled && config.settings.volume > 0
     && config.availability.available && !config.settingsError;
@@ -32,7 +33,7 @@ export function useAutoSpeech({ client, view, scope, sourceId, revision, active,
     const state = track.current;
     if (!state.initialized || state.sourceId !== sourceId || state.enabled !== enabled) {
       state.sourceId = sourceId; state.seen = new Set(messages.map(m => m.id));
-      state.pending.clear(); state.shown.clear(); state.started = null;
+      state.pending.clear(); state.shown.clear(); state.started = null; state.startedOwnerSeen = false;
       state.highWater = Math.max((historyEnd ?? 0) - 1, ...messages.map(m => Number(m.id)).filter(Number.isFinite));
       state.enabled = enabled; state.initialized = true;
       // A reply already streaming on first mount is history too; do not take it over.
@@ -64,6 +65,15 @@ export function useAutoSpeech({ client, view, scope, sourceId, revision, active,
   useEffect(() => {
     const state = track.current;
     if (!enabled || !sourceId) return;
+    if (state.started && own && owner?.messageId === state.started) state.startedOwnerSeen = true;
+    // A manual replay can take the lane from an automatic reading. Release the
+    // interrupted reply immediately; never let its stall timer stop the replay.
+    // Wait until our own request has appeared first, so an old completed owner
+    // cannot be mistaken for a takeover while that request is awaiting its ack.
+    if (state.started && state.startedOwnerSeen && owner && (!own || owner.messageId !== state.started)) {
+      state.pending.delete(state.started); state.started = null; state.startedOwnerSeen = false;
+      redraw(n => n + 1);
+    }
     // Other replies in this same source can arrive while its first reply is
     // playing too. Release their text before the active-reading early return.
     if (view.phase === "preparing" || view.phase === "playing") {
@@ -86,6 +96,7 @@ export function useAutoSpeech({ client, view, scope, sourceId, revision, active,
     }
     if (nextId === undefined || !state.pending.has(nextId)) return;
     state.started = nextId;
+    state.startedOwnerSeen = false;
     redraw(n => n + 1);
     const release = () => {
       if (track.current === state && state.sourceId === sourceId && state.started === nextId) {

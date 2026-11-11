@@ -32,6 +32,8 @@ export interface ChatSpeechControllerOptions {
     cancel(jobId: string): void;
     /** Loads the voice ahead of the first unit; never required for correctness. */
     warm?(): void;
+    /** Release the resident model when reading is disabled or muted. */
+    suspend?(): void;
   };
   emit(event: ChatSpeechEvent): void;
 }
@@ -164,6 +166,7 @@ export function createChatSpeechController(deps: ChatSpeechControllerOptions) {
     try { deps.engine.cancel(job.view.jobId); } catch { /* Adapter owns its cleanup. */ }
     last = { ...job.view, status, ...(message ? { message } : {}) }; notify();
   };
+  const suspend = () => { try { deps.engine.suspend?.(); } catch { /* Unloading is best effort; playback has already stopped. */ } };
   const sourceCurrent = (job: Active): boolean => {
     if (disposed || active !== job || job.abort.signal.aborted || settings.revision !== job.settingsRevision || settingsError) return false;
     if (job.view.kind === "preview") return true;
@@ -184,6 +187,7 @@ export function createChatSpeechController(deps: ChatSpeechControllerOptions) {
   };
   async function refreshSettings() {
     const sequence = ++readSequence;
+    const wasAudible = settings.value.enabled && settings.value.volume > 0 && !settingsError;
     try {
       const record = await deps.readSettings(), value = parseChatSpeechSettings(record.value);
       if (disposed || sequence !== readSequence) return;
@@ -191,9 +195,11 @@ export function createChatSpeechController(deps: ChatSpeechControllerOptions) {
       if (settings.revision !== record.revision || JSON.stringify(settings.value) !== JSON.stringify(value)) stop("stopped", "语音设置已更改。");
       settings = { revision: record.revision, value }; settingsError = undefined;
       if (record.error) { settingsError = "语音设置无法读取，请检查设置后重新保存。"; stop("failed", settingsError); }
+      if (wasAudible && (!value.enabled || value.volume === 0 || settingsError)) suspend();
     } catch {
       if (disposed || sequence !== readSequence) return;
       settingsError = "语音设置无法读取，请检查设置后重新保存。"; stop("failed", settingsError);
+      if (wasAudible) suspend();
     }
   }
   /** `planned` holds every unit of a finished reply; null follows a reply that is still arriving. */
@@ -285,6 +291,7 @@ export function createChatSpeechController(deps: ChatSpeechControllerOptions) {
           const record = await deps.writeSettings(input.expectedRevision, value), saved = parseChatSpeechSettings(record.value);
           if (!saved || !isRevision(record.revision) || record.error) throw new Error("settings");
           ++readSequence; settings = { revision: record.revision, value: saved }; settingsError = undefined;
+          if (!saved.enabled || saved.volume === 0) suspend();
           notify(); return ok(); // A committed save is not changed to failure by a late close.
         } catch { return bad("storage", "语音设置未能确认保存，请重新读取设置。"); }
         finally { saving = false; }
@@ -295,6 +302,7 @@ export function createChatSpeechController(deps: ChatSpeechControllerOptions) {
       if (settingsError) return bad("storage", settingsError);
       if (saving) return bad("conflict", "语音设置正在保存，请稍后重试。");
       if (!settings.value.enabled) return bad("disabled", "请先在语音设置中开启朗读。");
+      if (settings.value.volume === 0) return bad("disabled", "当前朗读音量为零，请在语音设置中调高音量。");
       if (!availability().available || !voices().some(voice => voice.id === settings.value.voiceId)) return bad("unavailable", "当前声音不可用，请检查语音设置。");
       if (used.has(input.jobId)) return bad("stale", "这次朗读请求已处理，请重新点击朗读。");
       let text = FIXED_PREVIEW, chatId: string | null = null, messageId: string | null = null, revision: number | null = null;

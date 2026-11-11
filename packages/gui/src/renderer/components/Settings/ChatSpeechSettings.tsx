@@ -52,7 +52,7 @@ export function ChatSpeechSettings({ active = true, onControl }: {
   const voices = snapshot?.voices ?? [];
   const knownVoice = voices.some(voice => voice.id === draft.voiceId);
   const disabled = !base || saving || !client.supported;
-  const canPreview = !!snapshot?.settings.enabled && snapshot.availability.available && !snapshot.settingsError && !dirty && !saving;
+  const canPreview = !!snapshot?.settings.enabled && snapshot.settings.volume > 0 && snapshot.availability.available && !snapshot.settingsError && !dirty && !saving;
   return (
     <form className="chat-speech-settings" onSubmit={event => { event.preventDefault(); void save(); }}>
       {/* R164: one card of rows; the intro moved to the switch's "?". Why

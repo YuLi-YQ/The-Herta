@@ -6,6 +6,17 @@ import { createMockHertaBridge } from "../../ipc/mock-bridge.js";
 import { ChatSpeechSettings } from "./ChatSpeechSettings.js";
 
 afterEach(cleanup);
+it("R175 zero volume disables preview without sending a silent synthesis request", async () => {
+  const value: ChatSpeechSnapshot = { settingsRevision: 1, settings: { enabled: true, voiceId: "herta-e72", rate: 1.2, volume: 0, effect: "none" },
+    voices: [{ id: "herta-e72", label: "黑塔" }], availability: { available: true }, job: null };
+  const bridge = createMockHertaBridge().bridge;
+  bridge.onChatSpeech = () => () => {};
+  bridge.chatSpeech = vi.fn(async (): Promise<ChatSpeechReply> => ({ ok: true, snapshot: value }));
+  render(<HertaBridgeProvider bridge={bridge}><ChatSpeechSettings /></HertaBridgeProvider>);
+  await waitFor(() => expect(screen.getByRole("slider", { name: /音量/ })).toHaveValue("0"));
+  expect(screen.getByRole("button", { name: "试听" })).toBeDisabled();
+  expect((bridge.chatSpeech as ReturnType<typeof vi.fn>).mock.calls).toEqual([[{ type: "state" }]]);
+});
 it("R151 settings starts disabled, preserves unsaved choices and never speaks without a preview click", async () => {
   let value: ChatSpeechSnapshot = { settingsRevision: 1, settings: { enabled: false, voiceId: "voice-a", rate: 1, volume: .8, effect: "none" },
     voices: [{ id: "voice-a", label: "中文声音" }], availability: { available: true }, job: null };
