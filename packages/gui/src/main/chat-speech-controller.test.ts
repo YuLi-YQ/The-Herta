@@ -15,14 +15,14 @@ function fixture() {
   const events: ChatSpeechEvent[] = [], requests: ChatSpeechSynthesisInput[] = [];
   let record: ChatSpeechSettingsRecord = { revision: 2, value: { enabled: true, voiceId: "voice-a", rate: 0.8, volume: 0.4, effect: "none" } };
   const readSettings = vi.fn((): ChatSpeechSettingsRecord | Promise<ChatSpeechSettingsRecord> => record);
-  const cancel = vi.fn(), synthesize = vi.fn(async (request: ChatSpeechSynthesisInput, _signal: AbortSignal) => { requests.push(request); return audio() as SynthesizedAudio | null; });
+  const cancel = vi.fn(), warm = vi.fn(), synthesize = vi.fn(async (request: ChatSpeechSynthesisInput, _signal: AbortSignal) => { requests.push(request); return audio() as SynthesizedAudio | null; });
   const writeSettings = vi.fn(async (expected: number, value: ChatSpeechSettingsRecord["value"]) => {
     if (expected !== record.revision) throw new Error("conflict"); record = { revision: expected + 1, value }; return record;
   });
   const controller = createChatSpeechController({ readSource: () => source, readWorkbenchSource: () => workbench, readSettings, writeSettings,
-    voices: () => [{ id: "voice-a", label: "声音 A" }], engine: { availability: () => ({ available: true }), synthesize, cancel }, emit: event => events.push(event) });
+    voices: () => [{ id: "voice-a", label: "声音 A" }], engine: { availability: () => ({ available: true }), synthesize, cancel, warm }, emit: event => events.push(event) });
   controllers.push(controller);
-  return { controller, source, workbench, events, requests, cancel, synthesize, readSettings, writeSettings, setRecord: (next: ChatSpeechSettingsRecord) => { record = next; },
+  return { controller, source, workbench, events, requests, cancel, warm, synthesize, readSettings, writeSettings, setRecord: (next: ChatSpeechSettingsRecord) => { record = next; },
     speak: (jobId = "job-a") => controller.request({ type: "speak", chatId: source.activeId, messageId: "reply-a", revision: source.revision, jobId }) };
 }
 it("R151 uses only authoritative completed assistant prose, preserves mixed language and reports synthesis rather than playback", async () => {
@@ -163,7 +163,7 @@ it("R171 selects workbench prose from main and binds audio scope and text progre
   expect(await f.controller.request({ type: "speak", scope: "workbench", chatId: "task-a", messageId: "3", revision: 0, jobId: "wb" })).toMatchObject({ ok: true });
   await tick(); await tick();
   expect(f.requests.map(request => request.text)).toEqual(["黑塔的任务正文。"]);
-  expect(f.events.find(event => event.type === "audio")).toMatchObject({ scope: "workbench", chatId: "task-a", messageId: "3", sourceRevision: 0, textLength: 8, textTotal: 8 });
+  expect(f.events.find(event => event.type === "audio")).toMatchObject({ scope: "workbench", chatId: "task-a", messageId: "3", sourceRevision: 0, textStart: 0, textEnd: 8 });
   expect((await f.controller.request({ type: "state" })).snapshot.job).toMatchObject({ scope: "workbench", status: "synthesized" });
 });
 it("R171 refuses unknown scopes and cannot select a chat message through the workbench lane", async () => {
@@ -183,4 +183,95 @@ it("R171 drops a late workbench result after switching tasks or editing its auth
   await f.controller.request({ type: "speak", scope: "workbench", chatId: "task-a", messageId: "3", revision: 0, jobId: "edit" });
   await tick(); f.workbench.messages[0]!.text = "Changed"; finish(audio()); await tick();
   expect(f.events.some(event => event.type === "audio")).toBe(false);
+});
+const spans = (events: ChatSpeechEvent[]) => events.flatMap(event => event.type === "audio" ? [[event.textStart, event.textEnd]] : []);
+const job = async (f: ReturnType<typeof fixture>) => (await f.controller.request({ type: "state" })).snapshot.job;
+it("R172 says which span of the reply each unit stands for, so a code block does not skew the reader", async () => {
+  const f = fixture(), text = "第一段正文已经讲完了。\n\n```js\nconst a = 1;\n```\n\n第二段正文也已经讲完了。";
+  f.source.messages[0]!.text = text;
+  expect((await f.speak()).ok).toBe(true); await tick(); await tick();
+  expect(f.requests.map(request => request.text)).toEqual(["第一段正文已经讲完了。", "第二段正文也已经讲完了。"]);
+  expect(spans(f.events)).toEqual([[0, 11], [text.indexOf("第二段"), text.length]]);
+  expect(await job(f)).toMatchObject({ status: "synthesized", units: 2, textSettled: text.length });
+  expect(f.warm).toHaveBeenCalledOnce();
+});
+it("R172 reads a chat reply while it arrives: the first sentence is spoken before the reply is complete", async () => {
+  vi.useFakeTimers();
+  const f = fixture(), message = f.source.messages[0]!;
+  message.status = "streaming"; message.text = "";
+  // The renderer's revision is already behind; a live request is bound by chat and message.
+  expect(await f.controller.request({ type: "speak", live: true, chatId: "chat-a", messageId: "reply-a", revision: 1, jobId: "live" })).toMatchObject({ ok: true });
+  await vi.advanceTimersByTimeAsync(300);
+  expect(f.requests).toHaveLength(0); expect(await job(f)).toMatchObject({ status: "preparing", units: 0 });
+  message.text = "先说结论：这批数据可以用。但要"; f.source.revision++;
+  await vi.advanceTimersByTimeAsync(300);
+  expect(f.requests.map(request => request.text)).toEqual(["先说结论：这批数据可以用。"]);
+  expect(spans(f.events)).toEqual([[0, 13]]);
+  expect(await job(f)).toMatchObject({ status: "synthesizing", completedUnits: 1 });
+  const full = "先说结论：这批数据可以用。但要先做两处修正。\n\n```js\nshift(rows)\n```\n\n修正之后再发给我看一遍。";
+  message.text = full; message.status = "complete"; f.source.revision++;
+  await vi.advanceTimersByTimeAsync(300);
+  expect(f.requests.map(request => request.text)).toEqual(["先说结论：这批数据可以用。", "但要先做两处修正。", "修正之后再发给我看一遍。"]);
+  expect(spans(f.events)).toEqual([[0, 13], [13, 22], [full.indexOf("修正之后"), full.length]]);
+  expect(f.events.every(event => event.type !== "audio" || event.sourceRevision === 1)).toBe(true);
+  expect(await job(f)).toMatchObject({ status: "synthesized", units: 3, completedUnits: 3, textSettled: full.length });
+  // Once complete the text is pinned like any finished reply.
+  f.source.revision++; f.controller.sourceChanged();
+  expect(await job(f)).toMatchObject({ status: "stopped" });
+});
+it("R172 a live reading ends when the reply is cancelled, replaced or no longer the same text", async () => {
+  vi.useFakeTimers();
+  for (const change of ["cancelled", "rewritten", "other-chat"] as const) {
+    const f = fixture(), message = f.source.messages[0]!;
+    message.status = "streaming"; message.text = "第一句话已经说完了。第二句还";
+    await f.controller.request({ type: "speak", live: true, chatId: "chat-a", messageId: "reply-a", revision: 4, jobId: change });
+    await vi.advanceTimersByTimeAsync(300);
+    expect(f.requests).toHaveLength(1);
+    if (change === "cancelled") message.status = "cancelled";
+    else if (change === "rewritten") message.text = "换了一句完全不同的话。然后";
+    else f.source.activeId = "chat-b";
+    await vi.advanceTimersByTimeAsync(300);
+    expect(await job(f)).toMatchObject({ status: "stopped" });
+    message.status = "complete"; message.text = "第一句话已经说完了。第二句也说完了。"; f.source.activeId = "chat-a";
+    await vi.advanceTimersByTimeAsync(300);
+    expect(f.requests).toHaveLength(1);
+  }
+});
+it("R172 a live reply shows code as it is written, ends quietly when nothing is spoken and never waits against the budget", async () => {
+  vi.useFakeTimers();
+  const f = fixture(), message = f.source.messages[0]!;
+  message.status = "streaming"; message.text = "```js\nconst a";
+  await f.controller.request({ type: "speak", live: true, chatId: "chat-a", messageId: "reply-a", revision: 4, jobId: "code" });
+  await vi.advanceTimersByTimeAsync(300);
+  expect(await job(f)).toMatchObject({ status: "preparing", textSettled: message.text.length });
+  // A slow model is not a synthesis timeout.
+  await vi.advanceTimersByTimeAsync(CHAT_SPEECH_LIMITS.jobTimeoutMs + 1000);
+  expect(await job(f)).toMatchObject({ status: "preparing" });
+  message.text = "```js\nconst a = 1;\n```"; message.status = "complete";
+  await vi.advanceTimersByTimeAsync(300);
+  expect(await job(f)).toMatchObject({ status: "stopped" }); expect((await job(f))!.message).toBeUndefined();
+  expect(f.synthesize).not.toHaveBeenCalled();
+});
+it("R172 past the unit limit a live reply keeps what was read and shows the rest", async () => {
+  vi.useFakeTimers();
+  const f = fixture(), message = f.source.messages[0]!;
+  message.status = "streaming"; message.text = "";
+  await f.controller.request({ type: "speak", live: true, chatId: "chat-a", messageId: "reply-a", revision: 4, jobId: "long" });
+  message.text = Array.from({ length: 40 }, (_, index) => `第${index + 1}段正文已经完整结束。`).join("\n\n"); message.status = "complete";
+  await vi.advanceTimersByTimeAsync(1000);
+  expect(f.requests).toHaveLength(CHAT_SPEECH_LIMITS.units);
+  expect(await job(f)).toMatchObject({ status: "synthesized", units: CHAT_SPEECH_LIMITS.units, textSettled: message.text.length });
+});
+it("R172 live is a chat-only flag and loading the voice ahead respects the switch", async () => {
+  const f = fixture();
+  expect(await f.controller.request({ type: "speak", live: true, scope: "workbench", chatId: "task-a", messageId: "3", revision: 0, jobId: "wb-live" })).toMatchObject({ ok: false, code: "invalid" });
+  expect(await f.controller.request({ type: "speak", live: false, chatId: "chat-a", messageId: "reply-a", revision: 4, jobId: "not-true" })).toMatchObject({ ok: false, code: "invalid" });
+  f.source.messages[0]!.status = "failed";
+  expect(await f.controller.request({ type: "speak", live: true, chatId: "chat-a", messageId: "reply-a", revision: 4, jobId: "failed" })).toMatchObject({ ok: false, code: "stale" });
+  expect(f.warm).not.toHaveBeenCalled();
+  await f.controller.warm(); expect(f.warm).toHaveBeenCalledOnce();
+  f.setRecord({ revision: 3, value: { enabled: true, voiceId: "voice-a", rate: 1, volume: 0, effect: "none" } });
+  await f.controller.warm();
+  f.setRecord({ revision: 4, value: { ...DEFAULT_CHAT_SPEECH_SETTINGS, enabled: false } });
+  await f.controller.warm(); expect(f.warm).toHaveBeenCalledOnce();
 });

@@ -17,12 +17,13 @@ function fixture(scope: ChatSpeechScope = "chat") {
   const props: Input = { client, view, scope, sourceId: "source-a", revision: 1, active: true, messages: [] };
   return { props, startMessage, stop };
 }
-const owned = (props: Input, id: string, phase: ChatSpeechView["phase"], progress = 0): ChatSpeechView => ({
-  ...props.view, owner: { kind: "message", chatId: props.sourceId, messageId: id, sourceRevision: props.revision, scope: props.scope }, phase, progress,
+const owned = (props: Input, id: string, phase: ChatSpeechView["phase"], position?: number): ChatSpeechView => ({
+  ...props.view, owner: { kind: "message", chatId: props.sourceId, messageId: id, sourceRevision: props.revision, scope: props.scope }, phase,
+  ...(position === undefined ? {} : { position }),
 });
 afterEach(() => vi.useRealTimers());
 
-it("R171 leaves initial history alone and reveals only new replies against actual audio progress", () => {
+it("R172 leaves initial history alone, reads a chat reply while it arrives and shows text up to the voice", () => {
   const f = fixture(); f.props.messages = [message("history")];
   const hook = renderHook(useAutoSpeech, { initialProps: f.props });
   expect(f.startMessage).not.toHaveBeenCalled();
@@ -32,17 +33,17 @@ it("R171 leaves initial history alone and reveals only new replies against actua
   expect(lead.length).toBeGreaterThan(0);
   expect(lead.length).toBeLessThanOrEqual(24);
   expect(lead).toBe(text.slice(0, lead.length));
-  expect(f.startMessage).not.toHaveBeenCalled();
-  const complete = { ...f.props, revision: 2, messages: [message("history"), message("new")] };
-  hook.rerender(complete);
-  expect(f.startMessage).toHaveBeenCalledExactlyOnceWith("source-a", "new", 2, "chat");
-  hook.rerender({ ...complete, view: owned(complete, "new", "playing", 0.5) });
-  const revealed = hook.result.current("new", text);
-  expect(revealed.length).toBeGreaterThanOrEqual(Math.ceil(text.length * 0.5));
-  expect(revealed.length).toBeLessThanOrEqual(Math.ceil(text.length * 0.5) + 24);
-  hook.rerender({ ...complete, view: owned(complete, "new", "completed", 1) });
+  // The reply is still arriving: reading starts now, flagged live.
+  expect(f.startMessage).toHaveBeenCalledExactlyOnceWith("source-a", "new", 1, "chat", true);
+  const streaming = { ...f.props, revision: 2, messages: [message("history"), message("new", false)] };
+  hook.rerender({ ...streaming, view: owned(streaming, "new", "playing", 100.4) });
+  expect(hook.result.current("new", text)).toBe(text.slice(0, 101 + 16));
+  const complete = { ...f.props, revision: 3, messages: [message("history"), message("new")] };
+  hook.rerender({ ...complete, view: owned(complete, "new", "playing", 120) });
+  expect(hook.result.current("new", text)).toBe(text.slice(0, 136));
+  hook.rerender({ ...complete, view: owned(complete, "new", "completed", 120) });
   expect(hook.result.current("new", text)).toBe(text);
-  hook.rerender({ ...complete, revision: 3, view: owned(complete, "new", "completed", 1) });
+  hook.rerender({ ...complete, revision: 4, view: owned(complete, "new", "completed", 120) });
   expect(f.startMessage).toHaveBeenCalledTimes(1);
 });
 
@@ -85,7 +86,7 @@ it("R171 loading older workbench records never treats them as new Herta replies"
   expect(f.startMessage).not.toHaveBeenCalled();
   expect(hook.result.current("3", text)).toBe(text);
   hook.rerender({ ...f.props, revision: 2, messages: [message("3"), message("10"), message("12")] });
-  expect(f.startMessage).toHaveBeenCalledExactlyOnceWith("source-a", "12", 2, "workbench");
+  expect(f.startMessage).toHaveBeenCalledExactlyOnceWith("source-a", "12", 2, "workbench", false);
 });
 
 it("R171 a rejected start without an audio owner cannot leave the reply hidden", async () => {
@@ -107,13 +108,51 @@ it("R171 a silent early-return from start releases hidden text after a bounded w
   expect(f.stop).not.toHaveBeenCalled();
 });
 
-it("R171 removing a failed or cancelled streaming candidate releases its partial text without reading it", () => {
+it("R172 removing a failed or cancelled streaming candidate releases its partial text and starts nothing more", () => {
   const f = fixture(); const hook = renderHook(useAutoSpeech, { initialProps: f.props });
   hook.rerender({ ...f.props, messages: [message("new", false)] });
   expect(hook.result.current("new", text).length).toBeLessThan(text.length);
   hook.rerender({ ...f.props, messages: [] });
   expect(hook.result.current("new", text)).toBe(text);
+  expect(f.startMessage).toHaveBeenCalledTimes(1);
+});
+
+it("R172 a model that is still thinking, or a voice that has caught up, is not a stalled reading", async () => {
+  vi.useFakeTimers();
+  const f = fixture(); const hook = renderHook(useAutoSpeech, { initialProps: f.props });
+  const thinking = { ...f.props, messages: [{ id: "new", text: "", complete: false }] };
+  await act(async () => { hook.rerender(thinking); });
+  hook.rerender({ ...thinking, view: owned(thinking, "new", "preparing") });
+  await act(async () => { await vi.advanceTimersByTimeAsync(60000); });
+  const some = { ...thinking, messages: [{ id: "new", text: text.slice(0, 40), complete: false }] };
+  hook.rerender({ ...some, view: owned(some, "new", "playing", 30) });
+  expect(hook.result.current("new", text.slice(0, 40))).toBe(text.slice(0, 40));
+  await act(async () => { await vi.advanceTimersByTimeAsync(60000); });
+  expect(f.stop).not.toHaveBeenCalled();
+  expect(f.startMessage).toHaveBeenCalledTimes(1);
+  // More text arrives and the voice does not move: now it is held back, and released after the wait.
+  const more = { ...thinking, messages: [{ id: "new", text, complete: false }] };
+  await act(async () => { hook.rerender({ ...more, view: owned(more, "new", "playing", 30) }); });
+  expect(hook.result.current("new", text)).toBe(text.slice(0, 46));
+  await act(async () => { await vi.advanceTimersByTimeAsync(16000); });
+  expect(hook.result.current("new", text)).toBe(text);
+  expect(f.stop).toHaveBeenCalledWith("message");
+});
+
+it("R172 a workbench reply waits to be final; one queued behind other audio shows its text and is read afterwards", () => {
+  const f = fixture("workbench"); const hook = renderHook(useAutoSpeech, { initialProps: f.props });
+  hook.rerender({ ...f.props, messages: [message("5", false)] });
   expect(f.startMessage).not.toHaveBeenCalled();
+  // The chat is being read behind the workbench (R156): its audio is not interrupted.
+  const busy: ChatSpeechView = { ...f.props.view, phase: "playing", owner: { kind: "message", chatId: "chat-a", messageId: "reply", sourceRevision: 7 } };
+  const next = { ...f.props, view: busy, messages: [message("5")] };
+  hook.rerender(next);
+  expect(f.startMessage).not.toHaveBeenCalled();
+  expect(hook.result.current("5", text)).toBe(text);
+  hook.rerender({ ...next, view: { ...busy, phase: "completed" } });
+  expect(f.startMessage).toHaveBeenCalledExactlyOnceWith("source-a", "5", 1, "workbench", false);
+  hook.rerender({ ...next, view: owned(next, "5", "playing", 10) });
+  expect(hook.result.current("5", text)).toBe(text);
 });
 
 it("R171 an empty Herta slice still uses the absolute workbench history boundary", () => {
@@ -123,7 +162,7 @@ it("R171 an empty Herta slice still uses the absolute workbench history boundary
   expect(f.startMessage).not.toHaveBeenCalled();
   expect(hook.result.current("100", text)).toBe(text);
   hook.rerender({ ...f.props, historyEnd: 201, revision: 2, messages: [message("100"), message("200")] });
-  expect(f.startMessage).toHaveBeenCalledExactlyOnceWith("source-a", "200", 2, "workbench");
+  expect(f.startMessage).toHaveBeenCalledExactlyOnceWith("source-a", "200", 2, "workbench", false);
 });
 
 it("R171 stalled audio playback releases all text and stops its own message lane", async () => {
@@ -131,7 +170,7 @@ it("R171 stalled audio playback releases all text and stops its own message lane
   const f = fixture(); const hook = renderHook(useAutoSpeech, { initialProps: f.props });
   const next = { ...f.props, messages: [message("new")] };
   await act(async () => { hook.rerender(next); });
-  hook.rerender({ ...next, view: owned(next, "new", "playing", 0.1) });
+  hook.rerender({ ...next, view: owned(next, "new", "playing", 10) });
   expect(hook.result.current("new", text).length).toBeLessThan(text.length);
   await act(async () => { await vi.advanceTimersByTimeAsync(16000); });
   expect(hook.result.current("new", text)).toBe(text);

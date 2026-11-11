@@ -29,8 +29,12 @@ export interface ChatSpeechJob {
   readonly messageId: string | null;
   readonly sourceRevision: number | null;
   readonly status: "preparing" | "synthesizing" | "synthesized" | "stopped" | "failed";
+  /** Units planned so far; final once `synthesized` (a reply still arriving grows it). */
   readonly units: number;
   readonly completedUnits: number;
+  /** For a message: nothing before this offset of its text is still to be spoken (it was read, or it is
+   *  code and the like), so the text may be shown that far once the audio received so far has played. */
+  readonly textSettled?: number;
   readonly message?: string;
 }
 export interface ChatSpeechSnapshot {
@@ -44,7 +48,8 @@ export interface ChatSpeechSnapshot {
 }
 export type ChatSpeechRequest =
   | { readonly type: "state" }
-  | { readonly type: "speak"; readonly scope?: ChatSpeechScope; readonly chatId: string; readonly messageId: string; readonly revision: number; readonly jobId: string }
+  /** `live` (R172): the chat reply is still arriving; main reads each finished sentence as it comes. */
+  | { readonly type: "speak"; readonly scope?: ChatSpeechScope; readonly live?: true; readonly chatId: string; readonly messageId: string; readonly revision: number; readonly jobId: string }
   | { readonly type: "preview"; readonly jobId: string }
   | { readonly type: "stop"; readonly jobId: string }
   | { readonly type: "settings"; readonly expectedRevision: number; readonly value: ChatSpeechSettings };
@@ -53,4 +58,5 @@ export type ChatSpeechReply =
   | { readonly ok: false; readonly code: "invalid" | "stale" | "disabled" | "unavailable" | "text" | "conflict" | "storage" | "disposed"; readonly message: string; readonly snapshot: ChatSpeechSnapshot };
 export type ChatSpeechEvent =
   | { readonly type: "state"; readonly snapshot: ChatSpeechSnapshot }
-  | { readonly type: "audio"; readonly scope?: ChatSpeechScope; readonly textLength?: number; readonly textTotal?: number; readonly kind: "message" | "preview"; readonly chatId: string | null; readonly messageId: string | null; readonly sourceRevision: number | null; readonly jobId: string; readonly seq: number; readonly samples: Int16Array; readonly sampleRate: number; readonly volume: number };
+  /** `textStart`/`textEnd`: the span of the message's own text this unit stands for (UTF-16, end exclusive). */
+  | { readonly type: "audio"; readonly scope?: ChatSpeechScope; readonly textStart?: number; readonly textEnd?: number; readonly kind: "message" | "preview"; readonly chatId: string | null; readonly messageId: string | null; readonly sourceRevision: number | null; readonly jobId: string; readonly seq: number; readonly samples: Int16Array; readonly sampleRate: number; readonly volume: number };

@@ -141,6 +141,9 @@ export interface TtsSynthesizer extends SpeechSynthesizer {
    *  next request forks a fresh one. For a bundle about to be deleted — the
    *  worker holds its files open — and not counted as a restart. */
   stopWorker(): void;
+  /** Start the worker and load the model ahead of the first request (R172).
+   *  A failed start is counted like any other; nothing is thrown. */
+  warm(): void;
   /** Re-probe the candidate roots (ADR 0061: after a download landed or a
    *  bundle was removed). Returns whether a complete bundle is present; a
    *  worker running on a root that changed is stopped. */
@@ -243,6 +246,8 @@ export function createTtsSynthesizer(opts: TtsSynthesizerOpts): TtsSynthesizer {
    *  far behind. */
   const cancelUtterance = (utteranceId: string): void => {
     cancelledUtterances.add(utteranceId);
+    // Chat readings use one id each and no longer restart the worker (R172): keep the set small.
+    if (cancelledUtterances.size > 256) cancelledUtterances.delete(cancelledUtterances.values().next().value!);
     for (const [id, p] of [...pending.entries()]) {
       if (p.utteranceId === utteranceId) settle(id, null);
     }
@@ -513,6 +518,12 @@ export function createTtsSynthesizer(opts: TtsSynthesizerOpts): TtsSynthesizer {
     stopWorker(): void {
       rejectAll();
       teardown();
+    },
+
+    warm(): void {
+      if (disposed || !bundleOk || !runtimeOk || failed || !opts.enabled()) return;
+      // `start` already counts and clears a failed start; only the rejection is silenced here.
+      start().catch(() => {});
     },
 
     refreshBundle(): boolean {

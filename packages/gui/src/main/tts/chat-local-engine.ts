@@ -52,7 +52,13 @@ export function createLocalChatSpeechEngine(options: { modelRoot: string; worker
     lexiconOverrides: overrideFile(options.lexiconOverrides),
     bundleComplete: root => contained(root) && ttsBundleComplete(root),
     bundleCompleteAsync: async root => contained(root) && await ttsBundleCompleteAsync(root) });
+  // R172: the worker stays loaded between readings. Before, every new job stopped it and the next
+  // unit paid the model load again (about two seconds, measured on each reply). A stopped job's
+  // unit in flight is now dropped by the synthesizer's own cancel (its audio is discarded and the
+  // worker skips whatever is still queued); units are short, so the next job waits well under the
+  // reload time. A unit that fails or times out for any other reason still gets a fresh worker.
   let current: string | null = null;
+  const drop = (jobId: string) => { if (current === jobId) { current = null; synthesizer.cancel(jobId); } };
   const engine: ChatSpeechControllerOptions["engine"] = {
     availability: () => {
       const state = synthesizer.status();
@@ -63,15 +69,21 @@ export function createLocalChatSpeechEngine(options: { modelRoot: string; worker
     async synthesize(input, signal) {
       if (signal.aborted) return null;
       const voice = CHAT_LOCAL_VOICES.find(v => v.id === input.voiceId); if (!voice) return null;
-      if (current !== null && current !== input.utteranceId) synthesizer.stopWorker();
+      if (current !== null && current !== input.utteranceId) synthesizer.cancel(current);
       current = input.utteranceId;
-      const abort = () => { if (current === input.utteranceId) { current = null; synthesizer.stopWorker(); } };
+      const abort = () => drop(input.utteranceId);
       signal.addEventListener("abort", abort, { once: true });
-      try { return await synthesizer.synthesize({ utteranceId: input.utteranceId, seq: input.seq, text: input.text, lang: input.lang,
-        speakerId: voice.speakerId, speed: input.rate, effect: input.effect }); }
+      try {
+        const audio = await synthesizer.synthesize({ utteranceId: input.utteranceId, seq: input.seq, text: input.text, lang: input.lang,
+          speakerId: voice.speakerId, speed: input.rate, effect: input.effect });
+        // Not stopped by us, yet no audio: the worker may be stuck, so the next unit starts a new one.
+        if (audio === null && !signal.aborted && current === input.utteranceId) synthesizer.stopWorker();
+        return audio;
+      }
       finally { signal.removeEventListener("abort", abort); }
     },
-    cancel(jobId) { if (current === jobId) { current = null; synthesizer.cancel(jobId); synthesizer.stopWorker(); } },
+    cancel: drop,
+    warm() { synthesizer.warm(); },
   };
   return { engine, dispose: () => { current = null; synthesizer.dispose(); } };
 }

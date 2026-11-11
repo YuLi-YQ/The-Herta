@@ -260,7 +260,8 @@ export function HertaChat({
   // its row hide again.
   const messageSpeech = (messageId: string): MessageSpeech | undefined => {
     const own = speechView.owner?.kind === "message" && (speechView.owner.scope ?? "chat") === "chat" && speechView.owner.chatId === state.activeId
-      && speechView.owner.messageId === messageId && speechView.owner.sourceRevision === state.revision;
+      // A reading that began while the reply was arriving carries that moment's revision (R172).
+      && speechView.owner.messageId === messageId && (speechView.owner.live === true || speechView.owner.sourceRevision === state.revision);
     const speaking = own && (speechView.phase === "preparing" || speechView.phase === "playing");
     const failed = own && speechView.phase === "failed";
     const config = speechView.snapshot;

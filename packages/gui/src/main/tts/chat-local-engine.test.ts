@@ -12,13 +12,14 @@ vi.mock("./synthesizer.js", () => ({
   createTtsSynthesizer: (opts: TtsSynthesizerOpts) => {
     made.push(opts);
     return { status: () => ({ runtime: true, bundle: true, failed: false }), available: () => true, synthesize,
-      stopWorker: vi.fn(), cancel: vi.fn(), dispose: vi.fn() };
+      stopWorker, cancel: cancelUtterance, warm, dispose: vi.fn() };
   },
 }));
+const stopWorker = vi.fn(), cancelUtterance = vi.fn(), warm = vi.fn();
 const { CHAT_LEXICON_OVERRIDES, CHAT_LOCAL_VOICES, CHAT_MODEL_ID, createLocalChatSpeechEngine } = await import("./chat-local-engine.js");
 
 const dirs: string[] = [];
-afterEach(() => { made.length = 0; synthesize.mockClear(); for (const dir of dirs.splice(0)) rmSync(dir, { recursive: true, force: true }); });
+afterEach(() => { made.length = 0; synthesize.mockClear(); stopWorker.mockClear(); cancelUtterance.mockClear(); warm.mockClear(); for (const dir of dirs.splice(0)) rmSync(dir, { recursive: true, force: true }); });
 function tmp() { const dir = mkdtempSync(join(tmpdir(), "herta-chat-engine-")); dirs.push(dir); return dir; }
 function bundle(root: string) {
   mkdirSync(join(root, "frontend", "espeak-ng-data"), { recursive: true });
@@ -65,6 +66,32 @@ it("R155 sends speaker 0, the saved rate and the saved effect, and never synthes
     expect(synthesize).toHaveBeenLastCalledWith({ utteranceId: "j", seq: 0, text: "临时上调。", lang: "zh", speakerId: 0, speed: 1.2, effect: "terminal_textured" });
     expect(await chat.engine.synthesize({ utteranceId: "j", seq: 1, text: "旧音色。", lang: "zh", voiceId: "zf_001", rate: 1, effect: "none" }, signal)).toBeNull();
     expect(synthesize).toHaveBeenCalledOnce();
+  } finally { chat.dispose(); }
+});
+
+it("R172 keeps the worker loaded between readings and restarts it only when a unit fails on its own", async () => {
+  const root = tmp(), chat = engine(root);
+  const unit = (utteranceId: string, signal = new AbortController().signal) =>
+    chat.engine.synthesize({ utteranceId, seq: 0, text: "临时上调。", lang: "zh", voiceId: "herta-e72", rate: 1.2, effect: "none" }, signal);
+  try {
+    chat.engine.warm!(); expect(warm).toHaveBeenCalledOnce();
+    // One reading after another, and a stop in between: the model is never unloaded.
+    expect(await unit("first")).not.toBeNull();
+    chat.engine.cancel("first"); expect(cancelUtterance).toHaveBeenLastCalledWith("first");
+    expect(await unit("second")).not.toBeNull();
+    expect(await unit("third")).not.toBeNull(); expect(cancelUtterance).toHaveBeenLastCalledWith("second");
+    expect(stopWorker).not.toHaveBeenCalled();
+    // A unit in flight when its job is stopped is dropped, not killed.
+    const stopping = new AbortController(); let finish!: (value: null) => void;
+    synthesize.mockImplementationOnce(() => new Promise<null>(resolve => { finish = resolve; }) as never);
+    const pending = unit("stopped", stopping.signal);
+    stopping.abort(); expect(cancelUtterance).toHaveBeenLastCalledWith("stopped");
+    finish(null); expect(await pending).toBeNull();
+    expect(stopWorker).not.toHaveBeenCalled();
+    // No audio and nobody stopped it: the worker may be stuck, so the next unit gets a new one.
+    synthesize.mockResolvedValueOnce(null as never);
+    expect(await unit("stuck")).toBeNull();
+    expect(stopWorker).toHaveBeenCalledOnce();
   } finally { chat.dispose(); }
 });
 

@@ -327,6 +327,8 @@ process.parentPort.on("message", (evt) => {
   }
   if (data.type === "cancel") {
     cancelled.add(data.utteranceId);
+    // The worker now outlives many readings (R172): keep only the recent latches.
+    if (cancelled.size > 256) cancelled.delete(cancelled.values().next().value);
     // Drop this utterance's queued (not-yet-started) requests immediately.
     for (let i = queue.length - 1; i >= 0; i -= 1) {
       if (queue[i].utteranceId === data.utteranceId) {

@@ -496,6 +496,11 @@ export function createHertaChat(
   timer.unref?.();
   return {
     snapshot,
+    /** Only what reading aloud needs, without copying the whole store: it is asked often while a reply arrives (R172). */
+    speechSource() {
+      const store = read(), chat = selected(store);
+      return { activeId: store.activeId, revision, messages: (chat?.messages ?? []).map(m => ({ id: m.id, role: m.role, status: m.status, text: m.text })) };
+    },
     noteUserActivity: activity,
     /** Narrow host identity: no chat messages, attachments or memory are copied to plugin policy. */
     pluginIdentity() {

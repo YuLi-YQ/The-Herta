@@ -35,16 +35,53 @@ describe("R151 manual speech ownership", () => {
     expect(vi.getTimerCount()).toBe(0); await vi.advanceTimersByTimeAsync(10000);
     expect(call).toHaveBeenCalledTimes(5);
   });
-  it("R171 follows playback rather than synthesis and rejects late progress", async () => {
+  it("R172 places the reader by each unit's own span, follows playback and rejects late progress", async () => {
     const f = await setup(); await f.client.startMessage("chat-a", "answer-a", 3);
-    f.event({ ...f.audio("job-1"), textLength: 20, textTotal: 100 } as ChatSpeechEvent);
-    f.event({ ...f.audio("job-1", 1), textLength: 80, textTotal: 100 } as ChatSpeechEvent);
-    expect(f.client.getSnapshot().progress).toBe(0);
-    f.progress("job-1", 0, .5); expect(f.client.getSnapshot().progress).toBe(.1);
-    f.progress("job-1", 1, .5); expect(f.client.getSnapshot().progress).toBe(.6);
-    f.progress("job-1", 0, 1); expect(f.client.getSnapshot().progress).toBe(.6);
+    f.event({ ...f.audio("job-1"), textStart: 0, textEnd: 20 } as ChatSpeechEvent);
+    // The second unit starts after a code block: its span says so.
+    f.event({ ...f.audio("job-1", 1), textStart: 120, textEnd: 200 } as ChatSpeechEvent);
+    expect(f.client.getSnapshot().position).toBeUndefined();
+    f.progress("job-1", 0, .5); expect(f.client.getSnapshot().position).toBe(10);
+    f.progress("job-1", 1, .5); expect(f.client.getSnapshot().position).toBe(160);
+    f.progress("job-1", 0, 1); expect(f.client.getSnapshot().position).toBe(160);
     f.client.stop(); f.progress("job-1", 1, 1);
-    expect(f.client.getSnapshot()).toMatchObject({ phase: "stopped", progress: 1 });
+    expect(f.client.getSnapshot()).toMatchObject({ phase: "stopped", position: 160 });
+    // A new reading starts from nothing.
+    await f.client.startMessage("chat-a", "answer-a", 3);
+    expect(f.client.getSnapshot().position).toBeUndefined();
+    f.event({ ...f.audio("job-2"), textStart: 40, textEnd: 60 } as ChatSpeechEvent);
+    f.event({ ...f.audio("job-2", 1), textStart: 30, textEnd: 50 } as ChatSpeechEvent);
+    expect(f.client.getSnapshot()).toMatchObject({ phase: "failed", message: "语音片段进度异常，已停止朗读。" });
+    f.disconnect();
+  });
+  it("R172 shows text main has settled only once everything received has played", async () => {
+    const f = await setup(); await f.client.startMessage("chat-a", "answer-a", 3);
+    const state = (textSettled: number): ChatSpeechEvent => ({ type: "state", snapshot: { ...f.current, job: { jobId: "job-1", kind: "message", chatId: "chat-a",
+      messageId: "answer-a", sourceRevision: 3, status: "synthesizing", units: 1, completedUnits: 1, textSettled } } });
+    // Before any audio: a reply that opens with a code block is not held back.
+    f.event(state(50)); expect(f.client.getSnapshot().position).toBe(50);
+    f.event({ ...f.audio("job-1"), textStart: 60, textEnd: 80 } as ChatSpeechEvent);
+    f.event(state(300)); expect(f.client.getSnapshot().position).toBe(50);
+    f.progress("job-1", 0, .5); expect(f.client.getSnapshot().position).toBe(70);
+    f.progress("job-1", 0, 1); expect(f.client.getSnapshot().position).toBe(300);
+    f.disconnect();
+  });
+  it("R172 a live reply keeps its reading while the chat revision moves; a finished one and the workbench do not", async () => {
+    const f = await setup(); await f.client.startMessage("chat-a", "answer-a", 3, "chat", true);
+    expect(f.call).toHaveBeenCalledWith({ type: "speak", chatId: "chat-a", messageId: "answer-a", revision: 3, jobId: "job-1", live: true });
+    f.client.setChatOwner({ chatId: "chat-a", revision: 9, owns: true });
+    expect(f.client.getSnapshot().phase).toBe("preparing");
+    f.event(f.audio("job-1")); expect(f.player.enqueue).toHaveBeenCalledOnce();
+    f.client.setChatOwner({ chatId: "chat-b", revision: 9, owns: true });
+    expect(f.client.getSnapshot().phase).toBe("stopped");
+    f.client.setChatOwner({ chatId: "chat-a", revision: 9, owns: true });
+    await f.client.startMessage("chat-a", "answer-a", 9);
+    expect(f.call).toHaveBeenLastCalledWith({ type: "speak", chatId: "chat-a", messageId: "answer-a", revision: 9, jobId: "job-2" });
+    f.client.setChatOwner({ chatId: "chat-a", revision: 10, owns: true });
+    expect(f.client.getSnapshot().phase).toBe("stopped");
+    f.client.setWorkbenchOwner({ chatId: "task-a", revision: 0, owns: true });
+    await f.client.startMessage("task-a", "7", 0, "workbench", true);
+    expect(f.call).toHaveBeenLastCalledWith({ type: "speak", chatId: "task-a", messageId: "7", revision: 0, jobId: "job-3", scope: "workbench" });
     f.disconnect();
   });
   it("R171 keeps workbench and chat identities separate and settings ends either lane", async () => {

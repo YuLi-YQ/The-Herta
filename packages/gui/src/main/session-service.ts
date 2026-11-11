@@ -718,7 +718,7 @@ export function createSessionService(
     startDir: app.getAppPath(), isPackaged: install.installed, resourcesPath: install.resourcesPath,
   });
   const chatSpeech = createChatSpeechController({
-    readSource: () => hertaChat.snapshot(),
+    readSource: () => hertaChat.speechSource(),
     readWorkbenchSource: () => workbenchSpeechSource(host?.activeSession ?? null),
     readSettings: chatSpeechSettings.read,
     writeSettings: chatSpeechSettings.write,
@@ -982,7 +982,7 @@ export function createSessionService(
     handle("herta-chat:image", (_event, chatId, messageId, index) => hertaChat.readImage(chatId, messageId, index));
     handle(CMD.chatSpeech, (_event, input) => chatSpeech.request(input));
     handle("herta-chat:snapshot", () => { chatSpeech.sourceChanged(); return hertaChat.snapshot(); });
-    handle("herta-chat:send", (_event, input) => { chatSpeech.cancel(); return hertaChat.send(input); });
+    handle("herta-chat:send", (_event, input) => { chatSpeech.cancel(); void chatSpeech.warm(); return hertaChat.send(input); });
     handle("herta-chat:stop", () => { chatSpeech.cancel(); return hertaChat.stop(); });
     handle("herta-chat:manage", (_event, action) => {
       if (["select", "create", "archive", "restore", "clear", "delete"].includes(action?.type)) chatSpeech.cancel();
@@ -1053,6 +1053,8 @@ export function createSessionService(
           console.warn("[herta] submitText ignored — no active session yet");
           return undefined;
         }
+        // The reply will be read aloud when it lands: load the voice while the turn runs (R172).
+        void chatSpeech.warm();
         if (stagedImageIds?.length) {
           const available = new Set((active.stagedImageList ?? []).map((image) => image.id));
           if (new Set(stagedImageIds).size !== stagedImageIds.length ||

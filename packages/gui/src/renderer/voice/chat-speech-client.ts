@@ -4,16 +4,21 @@ import { CHAT_SPEECH_LIMITS, type ChatSpeechEvent, type ChatSpeechJob, type Chat
 import { createChatSpeechPlayer, type ChatSpeechPlayer } from "./chat-speech-player.js";
 
 export type ChatSpeechPhase = "idle" | "preparing" | "playing" | "completed" | "stopped" | "failed";
-export type ChatSpeechOwner = Pick<ChatSpeechJob, "kind" | "chatId" | "messageId" | "sourceRevision" | "scope">;
+export type ChatSpeechOwner = Pick<ChatSpeechJob, "kind" | "chatId" | "messageId" | "sourceRevision" | "scope">
+  /** The reply was still arriving when reading began (R172): its revision moves with every piece of text. */
+  & { readonly live?: true };
 export interface ChatSpeechView {
   readonly snapshot: ChatSpeechSnapshot | null;
   readonly owner: ChatSpeechOwner | null;
   readonly phase: ChatSpeechPhase;
   readonly message: string;
-  /** Estimated prose progress, measured against actual scheduled audio playback. */
-  readonly progress?: number;
+  /** How far into the message's own text the voice has got: an estimate inside each spoken
+   *  unit, measured against actual scheduled audio playback. Absent before the first unit plays. */
+  readonly position?: number;
 }
-interface Active extends ChatSpeechOwner { jobId: string; seq: number; bytes: number; terminal: boolean; rank: number; units: number; textReceived: number; textTotal: number; parts: Map<number, { start: number; length: number }> }
+interface Active extends ChatSpeechOwner { jobId: string; seq: number; bytes: number; terminal: boolean; rank: number; units: number; textEnd: number; parts: Map<number, { start: number; end: number }>;
+  /** Offset main has settled (see ChatSpeechJob.textSettled), and whether every unit received so far has played. */
+  settled: number; played: number; spoken: number }
 const ranks = { preparing: 0, synthesizing: 1, synthesized: 2, stopped: 3, failed: 3 };
 const matches = (a: ChatSpeechOwner, b: ChatSpeechOwner) => a.kind === b.kind && a.chatId === b.chatId
   && a.messageId === b.messageId && a.sourceRevision === b.sourceRevision && (a.scope ?? "chat") === (b.scope ?? "chat");
@@ -36,7 +41,8 @@ export function createChatSpeechClient(bridge: Pick<HertaBridge, "chatSpeech" | 
   const isOwned = (job: ChatSpeechOwner) => {
     if (job.kind === "preview") return previewActive;
     const owner = job.scope === "workbench" ? workbenchOwner : chatOwner;
-    return !previewActive && owner.owns && job.chatId === owner.chatId && job.sourceRevision === owner.revision;
+    // Main alone decides whether a live reply is still the one being read; here only the chat must match.
+    return !previewActive && owner.owns && job.chatId === owner.chatId && (job.live === true || job.sourceRevision === owner.revision);
   };
   const fail = (job: Active, message: string) => {
     if (active !== job || job.terminal) return;
@@ -46,19 +52,25 @@ export function createChatSpeechClient(bridge: Pick<HertaBridge, "chatSpeech" | 
   const player: ChatSpeechPlayer = makePlayer((jobId, phase) => {
     const job = active; if (!job || job.jobId !== jobId || job.terminal || !isOwned(job)) return;
     if (phase === "failed") fail(job, "语音无法播放，请检查音频输出后重试。");
-    else { if (phase === "completed") job.terminal = true; update({ phase, ...(phase === "completed" ? { progress: 1 } : {}), message: phase === "completed" ? "朗读完成" : "正在朗读" }); }
+    else { if (phase === "completed") job.terminal = true; update({ phase, message: phase === "completed" ? "朗读完成" : "正在朗读" }); }
   }, undefined, (jobId, seq, fraction) => {
     const job = active;
     if (!job || job.jobId !== jobId || job.terminal || !isOwned(job) || !Number.isFinite(fraction)) return;
     const part = job.parts.get(seq);
-    if (!part || !job.textTotal) return;
-    const value = (part.start + part.length * Math.min(1, Math.max(0, fraction))) / job.textTotal;
-    update({ progress: Math.max(view.progress ?? 0, Math.min(1, value)) });
+    if (!part) return;
+    job.spoken = Math.max(job.spoken, part.start + (part.end - part.start) * Math.min(1, Math.max(0, fraction)));
+    if (fraction >= 1) job.played = Math.max(job.played, seq);
+    place(job);
   });
+  // With nothing left to play, text that will never be spoken (a code block) need not wait for the voice.
+  const place = (job: Active) => {
+    const value = job.played >= job.seq ? Math.max(job.spoken, job.settled) : job.spoken;
+    if (value > (view.position ?? 0)) update({ position: value });
+  };
   const stop = (kind?: "message" | "preview") => {
     const job = active; if (!job || kind && job.kind !== kind) return;
     job.terminal = true; active = null; player.stop(job.jobId); hostStop(job.jobId);
-    update({ owner: null, phase: "stopped", message: "", progress: 1 });
+    update({ owner: null, phase: "stopped", message: "" });
   };
   const acceptSnapshot = (snapshot: ChatSpeechSnapshot) => {
     if (view.snapshot && snapshot.settingsRevision < view.snapshot.settingsRevision) return;
@@ -73,6 +85,9 @@ export function createChatSpeechClient(bridge: Pick<HertaBridge, "chatSpeech" | 
     if (!incoming || incoming.jobId !== job.jobId || !matches(job, incoming) || !isOwned(job)) return;
     if (ranks[incoming.status] < job.rank || incoming.completedUnits < job.units) return;
     job.rank = ranks[incoming.status]; job.units = incoming.completedUnits;
+    if (Number.isSafeInteger(incoming.textSettled) && incoming.textSettled! > job.settled && incoming.textSettled! <= CHAT_SPEECH_LIMITS.rawText) {
+      job.settled = incoming.textSettled!; place(job);
+    }
     if (incoming.status === "failed") fail(job, incoming.message ?? "朗读未完成，请重试。");
     else if (incoming.status === "stopped") stop(job.kind);
     else if (incoming.status === "synthesized") {
@@ -90,15 +105,14 @@ export function createChatSpeechClient(bridge: Pick<HertaBridge, "chatSpeech" | 
     if (event.seq !== job.seq + 1 || !(event.samples instanceof Int16Array)
       || job.bytes + event.samples.byteLength > CHAT_SPEECH_LIMITS.pcmTotalBytes) { fail(job, "语音片段顺序或大小异常，已停止朗读。"); return; }
     job.seq = event.seq; job.bytes += event.samples.byteLength;
-    if (event.textLength !== undefined || event.textTotal !== undefined) {
-      if (!Number.isSafeInteger(event.textLength) || !Number.isSafeInteger(event.textTotal)
-        || event.textLength! <= 0 || event.textTotal! > CHAT_SPEECH_LIMITS.rawText || event.textTotal! < event.textLength!
-        || (job.textTotal && job.textTotal !== event.textTotal) || job.textReceived + event.textLength! > event.textTotal!) {
+    if (event.textStart !== undefined || event.textEnd !== undefined) {
+      // Spans only move forward through the text; anything else is not this reply's audio.
+      if (!Number.isSafeInteger(event.textStart) || !Number.isSafeInteger(event.textEnd)
+        || event.textStart! < job.textEnd || event.textEnd! < event.textStart! || event.textEnd! > CHAT_SPEECH_LIMITS.rawText) {
         fail(job, "语音片段进度异常，已停止朗读。"); return;
       }
-      job.textTotal = event.textTotal!;
-      job.parts.set(event.seq, { start: job.textReceived, length: event.textLength! });
-      job.textReceived += event.textLength!;
+      job.parts.set(event.seq, { start: event.textStart!, end: event.textEnd! });
+      job.textEnd = event.textEnd!;
     }
     if (!player.enqueue(job.jobId, event.samples, event.sampleRate, event.volume, event.seq) && !job.terminal)
       fail(job, "语音无法播放，请重试。");
@@ -114,15 +128,16 @@ export function createChatSpeechClient(bridge: Pick<HertaBridge, "chatSpeech" | 
     if (!snapshot?.settings.enabled || !snapshot.availability.available || snapshot.settingsError) {
       update({ owner, phase: "failed", message: snapshot?.settingsError ?? snapshot?.availability.message ?? "请先在设置的语音页启用手动朗读。" }); return;
     }
-    const job: Active = { ...owner, jobId: makeId(), seq: -1, bytes: 0, terminal: false, rank: 0, units: 0, textReceived: 0, textTotal: 0, parts: new Map() };
-    active = job; update({ owner, phase: "preparing", message: "正在准备语音", progress: 0 });
+    const job: Active = { ...owner, jobId: makeId(), seq: -1, bytes: 0, terminal: false, rank: 0, units: 0, textEnd: 0, parts: new Map(), settled: 0, played: -1, spoken: 0 };
+    const { position: _previous, ...rest } = view;
+    view = rest; active = job; update({ owner, phase: "preparing", message: "正在准备语音" });
     // Register identity before any await/IPC, including audio that races the ack.
     const ready = await player.prepare(job.jobId);
     if (active !== job || job.terminal || !isOwned(job)) return;
     if (!ready) { fail(job, "语音无法播放，请重试。"); return; }
     try {
       const reply = await request(owner.kind === "preview" ? { type: "preview", jobId: job.jobId }
-        : { type: "speak", chatId: owner.chatId!, messageId: owner.messageId!, revision: owner.sourceRevision!, jobId: job.jobId, ...(owner.scope === "workbench" ? { scope: owner.scope } : {}) });
+        : { type: "speak", chatId: owner.chatId!, messageId: owner.messageId!, revision: owner.sourceRevision!, jobId: job.jobId, ...(owner.scope === "workbench" ? { scope: owner.scope } : {}), ...(owner.live ? { live: true as const } : {}) });
       if (active !== job || job.terminal || !isOwned(job)) return;
       if (!reply.ok) { fail(job, reply.message); acceptSnapshot(reply.snapshot); }
       else acceptSnapshot(reply.snapshot);
@@ -156,7 +171,7 @@ export function createChatSpeechClient(bridge: Pick<HertaBridge, "chatSpeech" | 
     setChatOwner(next: typeof chatOwner) { chatOwner = next; if (active?.kind === "message" && !isOwned(active)) stop("message"); },
     setWorkbenchOwner(next: typeof workbenchOwner) { workbenchOwner = next; if (active?.kind === "message" && !isOwned(active)) stop("message"); },
     setPreviewActive(value: boolean) { previewActive = value; if (!value) stop("preview"); else if (active?.kind === "message") stop("message"); },
-    startMessage(chatId: string, messageId: string, revision: number, scope: "chat" | "workbench" = "chat") { return start({ kind: "message", chatId, messageId, sourceRevision: revision, ...(scope === "workbench" ? { scope } : {}) }); },
+    startMessage(chatId: string, messageId: string, revision: number, scope: "chat" | "workbench" = "chat", live = false) { return start({ kind: "message", chatId, messageId, sourceRevision: revision, ...(scope === "workbench" ? { scope } : {}), ...(live && scope === "chat" ? { live: true as const } : {}) }); },
     preview() { return start({ kind: "preview", chatId: null, messageId: null, sourceRevision: null }); },
     stop,
     async refresh() { const reply = await request({ type: "state" }); acceptSnapshot(reply.snapshot); return reply; },
