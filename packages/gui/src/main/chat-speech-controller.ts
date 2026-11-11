@@ -1,6 +1,6 @@
 import { lexer, type Token, type Tokens } from "marked";
 import type { SynthesizedAudio } from "@herta/app-server";
-import { isSpeakableCode, segmentSpeechUnits, toSpeakableText } from "@herta/app-server/speech-text";
+import { HARD_MAX_UNIT_CHARS, isSpeakableCode, segmentSpeechUnits, toSpeakableText } from "@herta/app-server/speech-text";
 import type { HertaChatMessage } from "../shared/herta-chat.js";
 import { nextSpeechCut, startsInFence } from "./chat-speech-plan.js";
 import { CHAT_SPEECH_EFFECTS, CHAT_SPEECH_LIMITS as LIMITS, DEFAULT_CHAT_SPEECH_SETTINGS,
@@ -109,7 +109,25 @@ export interface ChatSpeechPart { readonly text: string; readonly start: number;
 /** The units of one piece `[offset, offset + piece.length)`; its span is shared out by spoken length. */
 function pieceParts(piece: string, offset: number, lang: "zh" | "en"): ChatSpeechPart[] {
   const prose = speechProse(piece, lang);
-  const spoken = prose ? segmentSpeechUnits([...prose], true, lang, { allowLatin: true }).map(unit => unit.speak).filter(Boolean) : [];
+  const chars = [...prose];
+  const spoken: string[] = [];
+  let previousEnd = -1, previousRaw = "";
+  // R177: the user preferred complete context over the old 48-character soft
+  // cuts. Join only material already available in this piece, within the
+  // existing hard cap. Block/list/hard-break newlines remain pause boundaries;
+  // an eager live piece has already been cut and never waits for more text.
+  for (const unit of prose ? segmentSpeechUnits(chars, true, lang, { allowLatin: true }) : []) {
+    const raw = chars.slice(unit.start, unit.end).join("");
+    if (!unit.speak) { previousEnd = -1; previousRaw = ""; continue; }
+    const gap = previousEnd < 0 ? "" : chars.slice(previousEnd, unit.start).join("");
+    const separator = /\s$/u.test(previousRaw) || /^\s/u.test(raw) || /\s/u.test(gap) ? " " : "";
+    const prior = spoken.at(-1);
+    const canJoin = previousEnd >= 0 && prior !== undefined && !/[\r\n]/u.test(previousRaw + gap)
+      && [...prior + separator + unit.speak].length <= HARD_MAX_UNIT_CHARS;
+    if (canJoin) spoken[spoken.length - 1] = prior + separator + unit.speak;
+    else spoken.push(unit.speak);
+    previousEnd = unit.end; previousRaw = raw;
+  }
   const total = spoken.reduce((sum, text) => sum + text.length, 0);
   const from = offset + piece.length - piece.trimStart().length, span = piece.trim().length;
   let done = 0;

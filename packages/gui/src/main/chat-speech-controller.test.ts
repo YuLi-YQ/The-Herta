@@ -132,11 +132,11 @@ it("R154 keeps a normal quoted Chinese sentence whole through the connector", as
   expect(f.requests.map(request => request.text)).toEqual(["我可以考虑把你的消息从干扰项临时上调成变量。"]);
   expect((await f.controller.request({ type: "state" })).snapshot.job).toMatchObject({ status: "synthesized", units: 1 });
 });
-it("R154 respects separate sentence endings and retains the complete mixed-language reply", async () => {
+it("R177 groups available sentences but retains paragraph boundaries and the complete mixed-language reply", async () => {
   const f = fixture(); f.source.messages[0]!.text = "这是第一句完整说明，请先听完。第二句包含 The Herta 与 TypeScript，内容不能丢失。\n\n第三段已经说明全部处理结果。";
   expect((await f.speak()).ok).toBe(true); await tick();
-  expect(f.requests.map(request => request.text)).toEqual(["这是第一句完整说明，请先听完。", "第二句包含 The Herta 与 TypeScript，内容不能丢失。", "第三段已经说明全部处理结果。"]);
-  expect(f.requests.map(request => request.seq)).toEqual([0, 1, 2]);
+  expect(f.requests.map(request => request.text)).toEqual(["这是第一句完整说明，请先听完。第二句包含 The Herta 与 TypeScript，内容不能丢失。", "第三段已经说明全部处理结果。"]);
+  expect(f.requests.map(request => request.seq)).toEqual([0, 1]);
 });
 it("R154 processes inline code before flattening while keeping HTML images and fenced blocks unspoken", async () => {
   const f = fixture(); f.source.messages[0]!.text = "请使用 `read_file` 查看 `src/main.ts`。不过 `PORT ?? 3000` 和 `node app.js run` 是代码表达式，不要念出。\n\n<div>PRIVATE_HTML</div>\n\n![PRIVATE_IMAGE](https://private.invalid)\n\n```text\nPRIVATE_FENCE\n```";
