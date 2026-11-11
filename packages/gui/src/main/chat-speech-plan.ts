@@ -32,7 +32,7 @@ export function nextSpeechCut(raw: string, from: number, finished: boolean, eage
   const n = raw.length;
   if (from >= n) return null;
   let line = from, lineStart = from === 0 || raw[from - 1] === "\n";
-  let fence: string | null = null, content = false, sentence = -1;
+  let fence: string | null = null, content = false, sentence = -1, inlineTicks = 0;
   while (line < n) {
     const newline = raw.indexOf("\n", line), whole = newline >= 0;
     const end = whole ? newline : n, next = whole ? newline + 1 : n, text = raw.slice(line, end);
@@ -59,12 +59,25 @@ export function nextSpeechCut(raw: string, from: number, finished: boolean, eage
       }
     } else {
       content = true;
-      if (eager && !text.trimStart().startsWith("|")) {
-        let code = false;
+      // A cut in indented code would remove its indentation from the remaining
+      // piece, allowing the next piece to be parsed (and spoken) as prose.
+      if (eager && !text.trimStart().startsWith("|") && !/^(?: {4}|\t)/.test(text)) {
         for (let at = line; at < end; at++) {
           const ch = raw[at]!;
-          if (ch === "`") { code = !code; continue; }
-          if (code) continue;
+          if (ch === "`") {
+            let after = at + 1;
+            while (after < end && raw[after] === "`") after++;
+            const count = after - at;
+            let slashes = 0;
+            for (let before = at - 1; before >= line && raw[before] === "\\"; before--) slashes++;
+            // Markdown spans close with the same run length, even over a soft
+            // newline. Backslash escapes only apply outside a code span.
+            if (inlineTicks === count) inlineTicks = 0;
+            else if (!inlineTicks && slashes % 2 === 0) inlineTicks = count;
+            at = after - 1;
+            continue;
+          }
+          if (inlineTicks) continue;
           const cjk = ch === "。" || ch === "！" || ch === "？";
           if (!cjk && ch !== "." && ch !== "!" && ch !== "?") continue;
           // `2.` at the start of a line is a list number, not a sentence.

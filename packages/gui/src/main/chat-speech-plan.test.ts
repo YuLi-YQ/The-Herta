@@ -63,3 +63,24 @@ it("R172 knows when the unread rest starts inside a fenced block", () => {
   expect(startsInFence("前文。```", 3)).toBe(false);
   expect(startsInFence("\n\n~~~\n", 0)).toBe(true);
 });
+
+it("R174 never cuts an eager piece inside multi-backtick or multiline code spans", () => {
+  const cases = [
+    "这里说明下面这个变量表达式 ``alpha。beta`` 后续说明",
+    "这里说明下面这个变量表达式 `alpha\nbeta。gamma` 后续说明",
+    "这里说明下面这个变量表达式 ``alpha`。beta`` 后续说明",
+  ];
+  for (const raw of cases) {
+    expect(nextSpeechCut(raw, 0, false, true)).toBeNull();
+    const withSentence = `${raw}。接着`;
+    expect(nextSpeechCut(withSentence, 0, false, true)).toBe(raw.length + 1);
+  }
+});
+
+it("R174 does not split indented code and expose its unindented tail as prose", () => {
+  for (const indent of ["    ", "\t"]) {
+    const raw = `${indent}alphaVeryLongName。betaUnsafeName。gamma`;
+    expect(nextSpeechCut(raw, 0, false, true)).toBeNull();
+    expect(nextSpeechCut(raw, 0, true, false)).toBe(raw.length);
+  }
+});

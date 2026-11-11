@@ -64,6 +64,15 @@ export function useAutoSpeech({ client, view, scope, sourceId, revision, active,
   useEffect(() => {
     const state = track.current;
     if (!enabled || !sourceId) return;
+    // Other replies in this same source can arrive while its first reply is
+    // playing too. Release their text before the active-reading early return.
+    if (view.phase === "preparing" || view.phase === "playing") {
+      let released = false;
+      for (const id of state.pending) {
+        if (id !== state.started && !state.shown.has(id)) { state.shown.add(id); released = true; }
+      }
+      if (released) redraw(n => n + 1);
+    }
     if (state.started) {
       if (view.phase === "preparing" || view.phase === "playing") return;
       if (!own && view.phase !== "stopped" && view.phase !== "failed") return;
@@ -73,9 +82,6 @@ export function useAutoSpeech({ client, view, scope, sourceId, revision, active,
     // Never interrupt a manual replay, preview, or the other area's audio. That may last
     // minutes, so a reply waiting behind it is not held back: its text shows now.
     if (view.phase === "preparing" || view.phase === "playing") {
-      let released = false;
-      for (const id of state.pending) if (!state.shown.has(id)) { state.shown.add(id); released = true; }
-      if (released) redraw(n => n + 1);
       return;
     }
     if (nextId === undefined || !state.pending.has(nextId)) return;

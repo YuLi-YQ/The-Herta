@@ -258,19 +258,20 @@ export function HertaChat({
   // settings error still shows, disabled, so the failure stays visible).
   // Progress and failures belong to the message being read; "朗读完成" lets
   // its row hide again.
-  const messageSpeech = (messageId: string): MessageSpeech | undefined => {
+  const messageSpeech = (messageId: string, streaming = false): MessageSpeech | undefined => {
     const own = speechView.owner?.kind === "message" && (speechView.owner.scope ?? "chat") === "chat" && speechView.owner.chatId === state.activeId
       // A reading that began while the reply was arriving carries that moment's revision (R172).
       && speechView.owner.messageId === messageId && (speechView.owner.live === true || speechView.owner.sourceRevision === state.revision);
     const speaking = own && (speechView.phase === "preparing" || speechView.phase === "playing");
     const failed = own && speechView.phase === "failed";
+    if (streaming && !speaking && !failed) return undefined;
     const config = speechView.snapshot;
     if (!speaking && !failed && !config?.settingsError && !config?.settings.enabled) return undefined;
     const unavailable = config?.settingsError ?? (!config?.availability.available ? config?.availability.message ?? "语音模型尚未就绪。" : "");
     const label = speaking ? "停止朗读" : "朗读";
     return { label, speaking, disabled: !speaking && (!!unavailable || !visible || settingsOpen), title: speaking ? "停止当前朗读" : unavailable || "朗读这条回复",
       notice: speaking || failed ? speechView.message : "", failed,
-      onClick: () => { if (speaking) speech.stop("message"); else if (state.activeId) void speech.startMessage(state.activeId, messageId, state.revision); } };
+      onClick: () => { if (speaking) speech.stop("message"); else if (state.activeId) void speech.startMessage(state.activeId, messageId, state.revision, "chat", streaming); } };
   };
   const activeRef = useRef<string | null>(null);
   const [pluginFilesOwner, setPluginFilesOwner] = useState<string | null>(null);
@@ -1156,7 +1157,7 @@ export function HertaChat({
                       text={m.text}
                       displayText={m.role === "assistant" ? spokenText(m.id, m.text) : m.text}
                       at={m.at}
-                      speech={m.role === "assistant" && m.status === "complete" && speech.supported ? messageSpeech(m.id) : undefined}
+                      speech={m.role === "assistant" && (m.status === "complete" || m.status === "streaming") && speech.supported ? messageSpeech(m.id, m.status === "streaming") : undefined}
                       streaming={m.status === "streaming"}
                       onMemory={
                         m.role === "assistant" && m.status === "complete"

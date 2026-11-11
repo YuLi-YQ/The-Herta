@@ -23,6 +23,22 @@ const owned = (props: Input, id: string, phase: ChatSpeechView["phase"], positio
 });
 afterEach(() => vi.useRealTimers());
 
+it("R174 a second reply in the same workbench shows its text while the first is read", () => {
+  const f = fixture("workbench");
+  const hook = renderHook(useAutoSpeech, { initialProps: f.props });
+  const first = { ...f.props, messages: [message("5")] };
+  hook.rerender(first);
+  const playing = { ...first, view: owned(first, "5", "playing", 10) };
+  hook.rerender(playing);
+  hook.rerender({ ...playing, messages: [message("5"), message("6")] });
+  expect(hook.result.current("5", text)).toBe(text.slice(0, 26));
+  expect(hook.result.current("6", text)).toBe(text);
+  expect(f.startMessage).toHaveBeenCalledTimes(1);
+  hook.rerender({ ...playing, messages: [message("5"), message("6")], view: owned(first, "5", "completed") });
+  expect(f.startMessage).toHaveBeenLastCalledWith("source-a", "6", 1, "workbench", false);
+  expect(f.startMessage).toHaveBeenCalledTimes(2);
+});
+
 it("R172 leaves initial history alone, reads a chat reply while it arrives and shows text up to the voice", () => {
   const f = fixture(); f.props.messages = [message("history")];
   const hook = renderHook(useAutoSpeech, { initialProps: f.props });
