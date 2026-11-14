@@ -31,7 +31,7 @@ export interface ChatSpeechControllerOptions {
     /** Adapter stops only this manual job's owned synthesis work. */
     cancel(jobId: string): void;
     /** Loads the voice ahead of the first unit; never required for correctness. */
-    warm?(): void;
+    warm?(voiceId?: string): void;
     /** Release the resident model when reading is disabled or muted. */
     suspend?(): void;
   };
@@ -167,7 +167,13 @@ export function createChatSpeechController(deps: ChatSpeechControllerOptions) {
   const readSource = (scope: unknown): ChatSpeechSource => scope === "workbench"
     ? deps.readWorkbenchSource?.() ?? { activeId: null, revision: 0, messages: [] } : deps.readSource();
   const voices = (): readonly ChatSpeechVoice[] => {
-    try { return deps.voices().slice(0, 256).filter(voice => cleanString(voice.id, 120) && cleanString(voice.label, 120)).map(voice => ({ id: voice.id, label: voice.label, ...(cleanString(voice.language, 32) ? { language: voice.language } : {}) })); } catch { return []; }
+    try { return deps.voices().slice(0, 256).filter(voice => cleanString(voice.id, 120) && cleanString(voice.label, 120)).map(voice => ({ id: voice.id, label: voice.label, ...(cleanString(voice.language, 32) ? { language: voice.language } : {}), ...(voice.available === false ? { available: false } : {}) })); } catch { return []; }
+  };
+  /** R180: the saved voice when its model is here, otherwise the first voice that is. Only the
+   *  reading changes: a saved voice that comes back (the user fetches its model) reads again. */
+  const readingVoice = (list = voices()): string | null => {
+    const usable = list.filter(voice => voice.available !== false);
+    return usable.some(voice => voice.id === settings.value.voiceId) ? settings.value.voiceId : usable[0]?.id ?? null;
   };
   const availability = (): ChatSpeechAvailability => {
     if (disposed) return { available: false, message: "朗读服务已关闭。" };
@@ -175,7 +181,12 @@ export function createChatSpeechController(deps: ChatSpeechControllerOptions) {
     try { const value = deps.engine.availability(); return { available: value.available === true, ...(cleanString(value.message, 240) ? { message: value.message } : {}) }; }
     catch { return { available: false, message: "朗读服务暂时不可用。" }; }
   };
-  const snapshot = (): ChatSpeechSnapshot => ({ settingsRevision: settings.revision, settings: { ...settings.value }, ...(settingsError ? { settingsError } : {}), voices: voices(), availability: availability(), job: (active?.view ?? last) ? { ...(active?.view ?? last)! } : null });
+  const snapshot = (): ChatSpeechSnapshot => {
+    const list = voices(), reading = readingVoice(list);
+    return { settingsRevision: settings.revision, settings: { ...settings.value }, ...(settingsError ? { settingsError } : {}), voices: list,
+      ...(reading !== null && reading !== settings.value.voiceId ? { fallbackVoiceId: reading } : {}),
+      availability: availability(), job: (active?.view ?? last) ? { ...(active?.view ?? last)! } : null };
+  };
   const emit = (event: ChatSpeechEvent) => { try { deps.emit(event); } catch { /* A closed renderer must not affect chat history. */ } };
   const notify = () => emit({ type: "state", snapshot: snapshot() });
   const stop = (status: "stopped" | "failed", message?: string) => {
@@ -321,7 +332,8 @@ export function createChatSpeechController(deps: ChatSpeechControllerOptions) {
       if (saving) return bad("conflict", "语音设置正在保存，请稍后重试。");
       if (!settings.value.enabled) return bad("disabled", "请先在语音设置中开启朗读。");
       if (settings.value.volume === 0) return bad("disabled", "当前朗读音量为零，请在语音设置中调高音量。");
-      if (!availability().available || !voices().some(voice => voice.id === settings.value.voiceId)) return bad("unavailable", "当前声音不可用，请检查语音设置。");
+      const voiceId = readingVoice();
+      if (!availability().available || voiceId === null) return bad("unavailable", "当前声音不可用，请检查语音设置。");
       if (used.has(input.jobId)) return bad("stale", "这次朗读请求已处理，请重新点击朗读。");
       let text = FIXED_PREVIEW, chatId: string | null = null, messageId: string | null = null, revision: number | null = null;
       let streaming = false, pinned: number | null = null;
@@ -345,17 +357,18 @@ export function createChatSpeechController(deps: ChatSpeechControllerOptions) {
       }
       stop("stopped"); used.add(input.jobId); if (used.size > 256) used.delete(used.values().next().value!);
       const job: Active = { view: { jobId: input.jobId, kind: preview ? "preview" : "message", ...(!preview ? { scope: input.scope === "workbench" ? "workbench" as const : "chat" as const } : {}), chatId, messageId, sourceRevision: revision, status: "preparing", units: parts?.length ?? 0, completedUnits: 0 },
-        abort: new AbortController(), text, streaming, pinned, spent: 0, settings: { ...settings.value }, settingsRevision: settings.revision };
+        abort: new AbortController(), text, streaming, pinned, spent: 0, settings: { ...settings.value, voiceId }, settingsRevision: settings.revision };
       pendingStart = null; active = job; last = null;
-      try { deps.engine.warm?.(); } catch { /* Warming is only a head start. */ }
+      try { deps.engine.warm?.(voiceId); } catch { /* Warming is only a head start. */ }
       notify(); setImmediate(() => { void run(job, parts); }); return ok();
     },
     /** A reply is on its way (a send in either area): load the voice meanwhile, if reading is on. */
     async warm() {
       if (disposed) return;
       await refreshSettings();
-      if (disposed || settingsError || !settings.value.enabled || settings.value.volume <= 0 || !availability().available) return;
-      try { deps.engine.warm?.(); } catch { /* Warming is only a head start. */ }
+      const voiceId = readingVoice();
+      if (disposed || settingsError || !settings.value.enabled || settings.value.volume <= 0 || !availability().available || voiceId === null) return;
+      try { deps.engine.warm?.(voiceId); } catch { /* Warming is only a head start. */ }
     },
     /** Trusted host lifecycle veto, including pending starts and settings preview. */
     cancel() { ++startSequence; pendingStart = null; stop("stopped"); },

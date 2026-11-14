@@ -295,3 +295,48 @@ it("R172 live is a chat-only flag and loading the voice ahead respects the switc
   f.setRecord({ revision: 4, value: { ...DEFAULT_CHAT_SPEECH_SETTINGS, enabled: false } });
   await f.controller.warm(); expect(f.warm).toHaveBeenCalledOnce();
 });
+
+/** R180: a controller over a changeable voice list; the saved voice is `saved`. */
+function voiceFixture(saved: string, list: { id: string; label: string; available?: boolean }[]) {
+  const source = { activeId: "chat-a", revision: 1, messages: [{ id: "reply-a", role: "assistant" as const, status: "complete" as const, text: "你好。" }] };
+  let record: ChatSpeechSettingsRecord = { revision: 2, value: { enabled: true, voiceId: saved, rate: 1.2, volume: 0.8, effect: "none" } };
+  const requests: ChatSpeechSynthesisInput[] = [], warm = vi.fn();
+  const writeSettings = vi.fn(async (expected: number, value: ChatSpeechSettingsRecord["value"]) => { record = { revision: expected + 1, value }; return record; });
+  const controller = createChatSpeechController({ readSource: () => source, readSettings: () => record, writeSettings, voices: () => list,
+    engine: { availability: () => ({ available: true }), synthesize: async request => { requests.push(request); return audio(); }, cancel: vi.fn(), warm }, emit: () => {} });
+  controllers.push(controller);
+  const speak = async (jobId: string) => { const reply = await controller.request({ type: "speak", chatId: "chat-a", messageId: "reply-a", revision: 1, jobId }); await tick(); await tick(); return reply; };
+  return { controller, list, requests, warm, writeSettings, speak };
+}
+it("R180 reads with another voice while the saved one has no model, and with the saved one again once it does", async () => {
+  const herta = { id: "herta-e72", label: "黑塔", available: false as boolean | undefined }, f = voiceFixture("herta-e72", [herta, { id: "generic-zh", label: "通用" }]);
+  const first = await f.speak("one");
+  expect(first).toMatchObject({ ok: true, snapshot: { settings: { voiceId: "herta-e72" }, fallbackVoiceId: "generic-zh",
+    voices: [{ id: "herta-e72", label: "黑塔", available: false }, { id: "generic-zh", label: "通用" }] } });
+  expect(f.requests.map(request => request.voiceId)).toEqual(["generic-zh"]); expect(f.warm).toHaveBeenLastCalledWith("generic-zh");
+  await f.controller.warm(); expect(f.warm).toHaveBeenLastCalledWith("generic-zh");
+  expect(f.writeSettings).not.toHaveBeenCalled();
+  // The model arrives: nothing was rewritten, so the saved voice simply reads again.
+  delete herta.available;
+  const second = await f.speak("two");
+  expect(second.ok).toBe(true); expect(second.snapshot).not.toHaveProperty("fallbackVoiceId"); expect(second.snapshot.voices[0]).toEqual({ id: "herta-e72", label: "黑塔" });
+  expect(f.requests.at(-1)!.voiceId).toBe("herta-e72"); expect(f.warm).toHaveBeenLastCalledWith("herta-e72");
+});
+it("R180 a saved voice this build does not know also falls back; with no usable voice reading is refused", async () => {
+  const old = voiceFixture("zf_001", [{ id: "herta-e72", label: "黑塔", available: false }, { id: "generic-zh", label: "通用" }]);
+  expect(await old.speak("one")).toMatchObject({ ok: true, snapshot: { settings: { voiceId: "zf_001" }, fallbackVoiceId: "generic-zh" } });
+  expect(old.requests.map(request => request.voiceId)).toEqual(["generic-zh"]);
+  const none = voiceFixture("herta-e72", [{ id: "herta-e72", label: "黑塔", available: false }]);
+  const refused = await none.speak("one");
+  expect(refused).toMatchObject({ ok: false, code: "unavailable" }); expect(refused.snapshot).not.toHaveProperty("fallbackVoiceId");
+  expect(none.requests).toEqual([]);
+  await none.controller.warm(); expect(none.warm).not.toHaveBeenCalled();
+});
+it("R180 saving keeps a listed voice whose model is absent and still rejects an unlisted one", async () => {
+  const f = voiceFixture("herta-e72", [{ id: "herta-e72", label: "黑塔", available: false }, { id: "generic-zh", label: "通用" }]);
+  const value = { enabled: true, voiceId: "herta-e72", rate: 1, volume: 0.5, effect: "none" as const };
+  expect(await f.controller.request({ type: "settings", expectedRevision: 2, value })).toMatchObject({ ok: true, snapshot: { settings: value, fallbackVoiceId: "generic-zh" } });
+  expect(f.writeSettings).toHaveBeenLastCalledWith(2, value);
+  expect(await f.controller.request({ type: "settings", expectedRevision: 3, value: { ...value, voiceId: "zf_001" } })).toMatchObject({ ok: false, code: "invalid" });
+  expect(f.writeSettings).toHaveBeenCalledOnce();
+});

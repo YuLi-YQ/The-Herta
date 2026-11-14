@@ -88,7 +88,6 @@ export function resolveVoiceCloneReference(opts: {
  *  Mirrored in the private `scripts/tts-bundle.mjs` (the bundle installer)
  *  and in `bundle-verify.ts`'s manifest check after a download. */
 const REQUIRED_FILES: readonly string[] = [
-  TTS_MODEL_FILE,
   "voices.bin",
   "frontend/tokens.txt",
   "frontend/lexicon-us-en.txt",
@@ -96,6 +95,12 @@ const REQUIRED_FILES: readonly string[] = [
   "frontend/phone-zh.fst",
   "frontend/date-zh.fst",
   "frontend/number-zh.fst",
+];
+/** R180: the graph's file name differs per voice pack (chat-local-engine.ts);
+ *  the rest of the layout is shared. */
+const requiredFiles = (modelFile: string): readonly string[] => [
+  modelFile,
+  ...REQUIRED_FILES,
 ];
 
 /** True when `modelRoot` holds a usable bundle: every required file present
@@ -105,9 +110,12 @@ const REQUIRED_FILES: readonly string[] = [
  *  only, so a truncated file that survived the swap read as installed).
  *  Sizes, not hashes: this runs at every launch and at every state read.
  *  Best-effort: any fs error → false. */
-export function ttsBundleComplete(modelRoot: string): boolean {
+export function ttsBundleComplete(
+  modelRoot: string,
+  modelFile: string = TTS_MODEL_FILE,
+): boolean {
   try {
-    for (const rel of REQUIRED_FILES) {
+    for (const rel of requiredFiles(modelFile)) {
       const p = join(modelRoot, rel);
       if (!existsSync(p)) return false;
       const st = statSync(p);
@@ -163,10 +171,11 @@ async function statOrNull(
  */
 export async function ttsBundleCompleteAsync(
   modelRoot: string,
+  modelFile: string = TTS_MODEL_FILE,
 ): Promise<boolean> {
   try {
     const required = await Promise.all(
-      REQUIRED_FILES.map((rel) => statOrNull(join(modelRoot, rel))),
+      requiredFiles(modelFile).map((rel) => statOrNull(join(modelRoot, rel))),
     );
     if (required.some((st) => st === null || !st.isFile() || st.size === 0)) {
       return false;

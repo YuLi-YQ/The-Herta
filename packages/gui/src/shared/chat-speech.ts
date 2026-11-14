@@ -17,7 +17,8 @@ export const CHAT_SPEECH_EFFECTS: readonly { readonly id: ChatSpeechEffect; read
 /** `rate` 1.2 is the user's pick from the R156 speed auditions; a saved rate is never changed. */
 export const DEFAULT_CHAT_SPEECH_SETTINGS: ChatSpeechSettings = Object.freeze({ enabled: true, voiceId: "herta-e72", rate: 1.2, volume: 0.8, effect: "none" });
 export const CHAT_SPEECH_LIMITS = Object.freeze({ rawText: 64000, text: 6000, units: 32, pcmUnitBytes: 2 * 1024 * 1024, pcmTotalBytes: 16 * 1024 * 1024, jobTimeoutMs: 120000 });
-export interface ChatSpeechVoice { readonly id: string; readonly label: string; readonly language?: string }
+/** `available: false` (R180): the voice is known but its model is not on this machine. */
+export interface ChatSpeechVoice { readonly id: string; readonly label: string; readonly language?: string; readonly available?: boolean }
 export interface ChatSpeechAvailability { readonly available: boolean; readonly message?: string }
 export interface ChatSpeechSettingsRecord { readonly revision: number; readonly value: ChatSpeechSettings; readonly error?: string }
 export interface ChatSpeechJob {
@@ -42,6 +43,8 @@ export interface ChatSpeechSnapshot {
   readonly settings: ChatSpeechSettings;
   readonly settingsError?: string;
   readonly voices: readonly ChatSpeechVoice[];
+  /** R180: set only while the saved voice cannot read: the voice that reads in its place. The saved choice is not rewritten. */
+  readonly fallbackVoiceId?: string;
   readonly availability: ChatSpeechAvailability;
   /** Synthesized means audio was handed off, never that playback finished. */
   readonly job: ChatSpeechJob | null;

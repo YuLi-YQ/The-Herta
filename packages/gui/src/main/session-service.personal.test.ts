@@ -198,8 +198,11 @@ it("boots the personal session host without constructing voice services or makin
   expect(config.dream.enabled).toBe(false);
   expect(send).toHaveBeenCalledWith(EVT.reset, { noSession: true });
   // The chat's manual reading is the only speech object: one local engine without
-  // effects, nothing synthesized at boot. No voice service or voice request exists.
-  expect(checks.localSynth).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({ effect: "none" }));
+  // effects, a synthesizer per voice pack (R180: the Herta voice in the profile first,
+  // then beside the application; the built-in voice only there), nothing synthesized
+  // at boot. No voice service or voice request exists.
+  expect(checks.localSynth.mock.calls.map(([opts]) => ({ file: opts.modelFile, effect: opts.effect, roots: opts.modelRoots.length }))).toEqual([
+    { file: "model.int8-81mb.onnx", effect: "none", roots: 2 }, { file: "model.onnx", effect: "none", roots: 1 }]);
   expect(checks.chatSynth.synthesize).not.toHaveBeenCalled();
   for (const factory of [
     checks.modelService,

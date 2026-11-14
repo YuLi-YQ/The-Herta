@@ -202,3 +202,18 @@ for (const [name, complete] of CHECKS) {
     });
   });
 }
+
+describe("a pack with another model file (R180)", () => {
+  it("asks for the named graph instead of the default one, in both checks", async () => {
+    const root = tmp();
+    makeBundle(root, { omit: "model.int8-81mb.onnx" });
+    expect(ttsBundleComplete(root, "model.onnx")).toBe(false);
+    expect(await ttsBundleCompleteAsync(root, "model.onnx")).toBe(false);
+    writeFileSync(join(root, "model.onnx"), "x");
+    expect(ttsBundleComplete(root, "model.onnx")).toBe(true);
+    expect(await ttsBundleCompleteAsync(root, "model.onnx")).toBe(true);
+    // The default graph is still what an unnamed check asks for.
+    expect(ttsBundleComplete(root)).toBe(false);
+    expect(await ttsBundleCompleteAsync(root)).toBe(false);
+  });
+});

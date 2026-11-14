@@ -61,3 +61,39 @@ it("R155 offers 原声 and 通信质感, keeps the saved effect and saves a chan
     value: { enabled: true, voiceId: "herta-e72", rate: 1, volume: .8, effect: "terminal_textured" } });
   expect(screen.getByRole("combobox", { name: "音效" })).toHaveValue("terminal_textured");
 });
+it("R180 marks a voice without its model, says which voice reads instead and keeps the saved choice on save", async () => {
+  let value: ChatSpeechSnapshot = { settingsRevision: 1, settings: { enabled: true, voiceId: "herta-e72", rate: 1.2, volume: .8, effect: "none" },
+    voices: [{ id: "herta-e72", label: "黑塔", language: "zh", available: false }, { id: "generic-zh", label: "通用", language: "zh" }],
+    fallbackVoiceId: "generic-zh", availability: { available: true }, job: null };
+  const bridge = createMockHertaBridge().bridge;
+  bridge.onChatSpeech = () => () => {};
+  bridge.chatSpeech = vi.fn(async (request: ChatSpeechRequest): Promise<ChatSpeechReply> => {
+    if (request.type === "settings") value = { ...value, settingsRevision: 2, settings: request.value };
+    return { ok: true, snapshot: value };
+  });
+  render(<HertaBridgeProvider bridge={bridge}><ChatSpeechSettings /></HertaBridgeProvider>);
+  const select = await screen.findByRole("combobox", { name: /音色/ });
+  await waitFor(() => expect(select).toHaveValue("herta-e72"));
+  expect(screen.getByRole("option", { name: "黑塔 · zh（未安装）" })).toBeDisabled();
+  expect(screen.getByRole("option", { name: "通用 · zh" })).not.toBeDisabled();
+  expect(screen.getByText("“黑塔”音色尚未安装，暂时用“通用”朗读；已保存的选择不变。")).toBeInTheDocument();
+  expect(screen.getByRole("button", { name: "试听" })).not.toBeDisabled();
+  // Another setting changes: the saved voice goes back as it was.
+  fireEvent.change(screen.getByRole("slider", { name: /语速/ }), { target: { value: "1" } });
+  fireEvent.click(screen.getByRole("button", { name: "保存设置" }));
+  await screen.findByText("已保存");
+  expect(bridge.chatSpeech).toHaveBeenCalledWith({ type: "settings", expectedRevision: 1, value: { enabled: true, voiceId: "herta-e72", rate: 1, volume: .8, effect: "none" } });
+});
+it("R180 shows no stand-in note when the saved voice reads or reading is off", async () => {
+  const base: ChatSpeechSnapshot = { settingsRevision: 1, settings: { enabled: true, voiceId: "generic-zh", rate: 1.2, volume: .8, effect: "none" },
+    voices: [{ id: "herta-e72", label: "黑塔", available: false }, { id: "generic-zh", label: "通用" }], availability: { available: true }, job: null };
+  for (const value of [base, { ...base, settings: { ...base.settings, enabled: false, voiceId: "herta-e72" }, fallbackVoiceId: "generic-zh" }]) {
+    const bridge = createMockHertaBridge().bridge;
+    bridge.onChatSpeech = () => () => {};
+    bridge.chatSpeech = vi.fn(async (): Promise<ChatSpeechReply> => ({ ok: true, snapshot: value }));
+    render(<HertaBridgeProvider bridge={bridge}><ChatSpeechSettings /></HertaBridgeProvider>);
+    await waitFor(() => expect(screen.getByRole("combobox", { name: /音色/ })).toHaveValue(value.settings.voiceId));
+    expect(screen.queryByText(/暂时用/)).toBeNull();
+    cleanup();
+  }
+});

@@ -11,7 +11,7 @@ import { createHertaChat } from "./herta-chat.js";
 import { createChatSpeechController } from "./chat-speech-controller.js";
 import { createChatSpeechSettingsStore } from "./chat-speech-settings.js";
 import { workbenchSpeechSource } from "./workbench-speech-source.js";
-import { CHAT_LEXICON_OVERRIDES, CHAT_LOCAL_VOICES, CHAT_MODEL_ID, createLocalChatSpeechEngine } from "./tts/chat-local-engine.js";
+import { CHAT_LEXICON_OVERRIDES, chatVoicePackSources, createLocalChatSpeechEngine } from "./tts/chat-local-engine.js";
 import { createChatFileReader } from "./chat-file-import.js";
 import { prepareAttachedImage } from "./prepare-image.js";
 import { createChatFileSaver } from "./chat-file-export.js";
@@ -707,10 +707,15 @@ export function createSessionService(
   const chatSpeechSettings = createChatSpeechSettingsStore(join(app.getPath("userData"), "chat-speech.json"));
   // Installed or not comes from install-mode.ts, never from Electron directly.
   const install = installMode();
+  // R180: the Herta voice is looked for in the user's own directory first (a copy the user
+  // fetched), then beside the application (a personal build); the built-in voice only there.
   const chatSpeechEngine = createLocalChatSpeechEngine({
-    modelRoot: install.installed
-      ? join(install.resourcesPath, "tts", CHAT_MODEL_ID)
-      : join(app.getAppPath(), "..", "..", "data", "tts", CHAT_MODEL_ID),
+    packs: chatVoicePackSources({
+      user: voiceModelStoreRoot(app.getPath("userData")),
+      builtIn: install.installed
+        ? join(install.resourcesPath, "tts")
+        : join(app.getAppPath(), "..", "..", "data", "tts"),
+    }),
     lexiconOverrides: install.installed
       ? join(install.resourcesPath, "tts", CHAT_LEXICON_OVERRIDES)
       : join(app.getAppPath(), "resources", "tts", CHAT_LEXICON_OVERRIDES),
@@ -722,7 +727,7 @@ export function createSessionService(
     readWorkbenchSource: () => workbenchSpeechSource(host?.activeSession ?? null),
     readSettings: chatSpeechSettings.read,
     writeSettings: chatSpeechSettings.write,
-    voices: () => CHAT_LOCAL_VOICES,
+    voices: chatSpeechEngine.voices,
     engine: chatSpeechEngine.engine,
     emit: event => { if (!wc.isDestroyed()) wc.send(EVT.chatSpeech, event); },
   });

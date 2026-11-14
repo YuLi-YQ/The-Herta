@@ -11,23 +11,32 @@ vi.mock("./synthesizer.js", () => ({
   resolveSherpaEntry: () => "/fake/sherpa-onnx.js",
   createTtsSynthesizer: (opts: TtsSynthesizerOpts) => {
     made.push(opts);
+    const own = fakes.get(opts.modelFile ?? ""); if (own) return own;
     return { status: () => ({ runtime: true, bundle: true, failed: false }), available: () => true, synthesize,
       stopWorker, cancel: cancelUtterance, warm, dispose: vi.fn() };
   },
 }));
 const stopWorker = vi.fn(), cancelUtterance = vi.fn(), warm = vi.fn();
-const { CHAT_LEXICON_OVERRIDES, CHAT_LOCAL_VOICES, CHAT_MODEL_ID, createLocalChatSpeechEngine } = await import("./chat-local-engine.js");
+/** R180: a synthesizer of its own for the pack with this model file; the others share the mocks above. */
+const fakes = new Map<string, ReturnType<typeof fake>>();
+function fake(initial: { runtime?: boolean; bundle?: boolean; failed?: boolean; running?: boolean } = {}) {
+  const state = { runtime: true, bundle: true, failed: false, running: false, ...initial };
+  return { state, status: () => ({ ...state }), available: () => state.runtime && state.bundle && !state.failed,
+    synthesize: vi.fn(async (_request: unknown) => { state.running = true; return { samples: new Int16Array(24), sampleRate: 24000, durationMs: 1 }; }),
+    stopWorker: vi.fn(() => { state.running = false; }), cancel: vi.fn(), warm: vi.fn(() => { state.running = true; }), dispose: vi.fn() };
+}
+const { CHAT_GENERIC_PACK, CHAT_HERTA_PACK, CHAT_LEXICON_OVERRIDES, CHAT_LOCAL_VOICES, CHAT_MODEL_ID, chatVoicePackSources, createLocalChatSpeechEngine } = await import("./chat-local-engine.js");
 
 const dirs: string[] = [];
-afterEach(() => { made.length = 0; synthesize.mockClear(); stopWorker.mockClear(); cancelUtterance.mockClear(); warm.mockClear(); for (const dir of dirs.splice(0)) rmSync(dir, { recursive: true, force: true }); });
+afterEach(() => { made.length = 0; fakes.clear(); synthesize.mockClear(); stopWorker.mockClear(); cancelUtterance.mockClear(); warm.mockClear(); for (const dir of dirs.splice(0)) rmSync(dir, { recursive: true, force: true }); });
 function tmp() { const dir = mkdtempSync(join(tmpdir(), "herta-chat-engine-")); dirs.push(dir); return dir; }
-function bundle(root: string) {
+function bundle(root: string, modelFile = "model.int8-81mb.onnx") {
   mkdirSync(join(root, "frontend", "espeak-ng-data"), { recursive: true });
-  for (const name of ["model.int8-81mb.onnx", "voices.bin", "frontend/tokens.txt", "frontend/lexicon-us-en.txt", "frontend/lexicon-zh.txt",
+  for (const name of [modelFile, "voices.bin", "frontend/tokens.txt", "frontend/lexicon-us-en.txt", "frontend/lexicon-zh.txt",
     "frontend/phone-zh.fst", "frontend/date-zh.fst", "frontend/number-zh.fst"]) writeFileSync(join(root, name), "x");
   return root;
 }
-const engine = (root: string, lexiconOverrides?: string) => createLocalChatSpeechEngine({ modelRoot: root, workerPath: "/fake/tts-worker.cjs",
+const engine = (root: string, lexiconOverrides?: string) => createLocalChatSpeechEngine({ packs: [{ pack: CHAT_HERTA_PACK, roots: [{ path: root }] }], workerPath: "/fake/tts-worker.cjs",
   startDir: root, isPackaged: true, resourcesPath: root, ...(lexiconOverrides === undefined ? {} : { lexiconOverrides }) });
 
 it("R155 offers the single upstream e72 voice from its fixed bundle and admits only a plain override file", () => {
@@ -140,4 +149,117 @@ it("R157 keeps the app's override file loadable and holds the readings chosen by
     "上调": "ㄕ ㄤ 4 ㄊ 要 2 /", "消息": "ㄒ 要 1 ㄒ ㄧ 1 /", "把你": "ㄅ ㄚ 2 ㄋ ㄧ 3 /", "已准备": "ㄧ 2 ㄓ 文 3 ㄅ ㄟ 4 /", "给你": "ㄍ ㄟ 2 ㄋ ㄧ 3 /",
     "我想": "我 2 ㄒ 阳 3 /", "我也": "我 2 ㄝ 3 /", "我想起": "我 3 / ㄒ 阳 2 ㄑ ㄧ 3 /", "我也许": "我 3 / ㄝ 2 ㄒ ㄩ 3 /",
   });
+});
+
+/** Both packs, each with a synthesizer of its own. */
+function twoPacks(herta: Parameters<typeof fake>[0] = {}, generic: Parameters<typeof fake>[0] = {}) {
+  const root = tmp(), h = fake(herta), g = fake(generic);
+  fakes.set(CHAT_HERTA_PACK.modelFile, h); fakes.set(CHAT_GENERIC_PACK.modelFile, g);
+  const chat = createLocalChatSpeechEngine({ packs: chatVoicePackSources({ builtIn: join(root, "app"), user: join(root, "user") }),
+    workerPath: "/fake/tts-worker.cjs", startDir: root, isPackaged: true, resourcesPath: root });
+  return { root, chat, herta: h, generic: g };
+}
+const unitFor = (voiceId: string, utteranceId = "j") => ({ utteranceId, seq: 0, text: "测试正文。", lang: "zh" as const, voiceId, rate: 1.2, effect: "none" as const });
+
+it("R180 looks for the Herta voice in the user's directory first and for the built-in voice only beside the application", () => {
+  expect(CHAT_HERTA_PACK).toMatchObject({ id: "herta-best-e72", modelFile: "model.int8-81mb.onnx", listedWhenMissing: true, voices: CHAT_LOCAL_VOICES });
+  expect(CHAT_GENERIC_PACK).toMatchObject({ modelFile: "model.onnx", listedWhenMissing: false });
+  expect(CHAT_GENERIC_PACK.voices.map(voice => voice.id)).toEqual(["generic-zh"]);
+  const all = [...CHAT_HERTA_PACK.voices, ...CHAT_GENERIC_PACK.voices].map(voice => voice.id);
+  expect(new Set(all).size).toBe(all.length);
+  expect(chatVoicePackSources({ builtIn: join("app", "tts"), user: join("profile", "tts") })).toEqual([
+    { pack: CHAT_HERTA_PACK, roots: [{ path: join("profile", "tts", "herta-best-e72"), needsManifest: true }, { path: join("app", "tts", "herta-best-e72") }] },
+    { pack: CHAT_GENERIC_PACK, roots: [{ path: join("app", "tts", CHAT_GENERIC_PACK.id) }] },
+  ]);
+  const { root, chat } = twoPacks(); chat.dispose();
+  expect(made.map(opts => ({ modelRoots: opts.modelRoots, modelFile: opts.modelFile }))).toEqual([
+    { modelRoots: [join(root, "user", "herta-best-e72"), join(root, "app", "herta-best-e72")], modelFile: "model.int8-81mb.onnx" },
+    { modelRoots: [join(root, "app", CHAT_GENERIC_PACK.id)], modelFile: "model.onnx" },
+  ]);
+});
+
+it("R180 admits a fetched copy only with its manifest and each pack only with its own model file", async () => {
+  const { root, chat } = twoPacks(); chat.dispose();
+  const [herta, generic] = made as [TtsSynthesizerOpts, TtsSynthesizerOpts];
+  const both = async (opts: TtsSynthesizerOpts, dir: string) => { const sync = opts.bundleComplete!(dir); expect(await opts.bundleCompleteAsync!(dir)).toBe(sync); return sync; };
+  // The copy in the user's directory: complete files are not enough without the bundle's manifest.
+  const fetched = bundle(join(root, "user", "herta-best-e72"));
+  expect(await both(herta, fetched)).toBe(false);
+  writeFileSync(join(fetched, "manifest.json"), JSON.stringify({ schema: 1, release: "herta-best-e72", model: "model.int8-81mb.onnx", runtime_voice: "voices.bin",
+    files: [{ path: "voices.bin", bytes: 1, sha256: "0".repeat(64) }] }));
+  expect(await both(herta, fetched)).toBe(true);
+  // The copy a personal build carries has none and is admitted as before.
+  expect(await both(herta, bundle(join(root, "app", "herta-best-e72")))).toBe(true);
+  // The built-in pack needs its own graph; the Herta graph in its directory does not make it complete.
+  const builtIn = bundle(join(root, "app", CHAT_GENERIC_PACK.id));
+  expect(await both(generic, builtIn)).toBe(false);
+  writeFileSync(join(builtIn, "model.onnx"), "x"); rmSync(join(builtIn, "model.int8-81mb.onnx"));
+  expect(await both(generic, builtIn)).toBe(true);
+  expect(await both(herta, builtIn)).toBe(false);
+});
+
+it("R180 lists the Herta voice even when absent, the built-in voice only when present", () => {
+  const herta = { id: "herta-e72", label: "黑塔", language: "zh" }, generic = { id: "generic-zh", label: "通用", language: "zh" };
+  for (const [h, g, expected] of [
+    [true, true, [herta, generic]], [true, false, [herta]],
+    [false, true, [{ ...herta, available: false }, generic]], [false, false, [{ ...herta, available: false }]],
+  ] as const) {
+    const { chat } = twoPacks({ bundle: h }, { bundle: g });
+    expect(chat.voices()).toEqual(expected);
+    expect(chat.engine.availability().available).toBe(h || g);
+    chat.dispose(); made.length = 0;
+  }
+});
+
+it("R180 says why nothing can read: no runtime, no model, or a failed engine", () => {
+  for (const [state, message] of [
+    [{ runtime: false }, "当前构建尚未包含本地语音运行组件。"], [{ bundle: false }, "本地语音模型尚未准备，文字聊天仍可正常使用。"],
+    [{ failed: true }, "语音引擎暂时不可用，请重启应用后再试。"],
+  ] as const) {
+    const { chat } = twoPacks(state, state);
+    expect(chat.engine.availability()).toEqual({ available: false, message });
+    chat.dispose();
+  }
+  // One pack failed, the other reads: reading stays available.
+  const { chat } = twoPacks({ failed: true }, {});
+  expect(chat.engine.availability()).toEqual({ available: true });
+  chat.dispose();
+});
+
+it("R180 reads each voice with its own pack and keeps only that pack's model loaded", async () => {
+  const { chat, herta, generic } = twoPacks();
+  const signal = new AbortController().signal;
+  try {
+    expect(await chat.engine.synthesize(unitFor("herta-e72", "a"), signal)).not.toBeNull();
+    expect(herta.synthesize).toHaveBeenLastCalledWith(expect.objectContaining({ utteranceId: "a", speakerId: 0, speed: 1.2 }));
+    expect(generic.synthesize).not.toHaveBeenCalled(); expect(generic.stopWorker).not.toHaveBeenCalled();
+    // The other voice: the Herta job is dropped and its worker stopped before the built-in model loads.
+    expect(await chat.engine.synthesize(unitFor("generic-zh", "b"), signal)).not.toBeNull();
+    expect(generic.synthesize).toHaveBeenLastCalledWith(expect.objectContaining({ utteranceId: "b", speakerId: CHAT_GENERIC_PACK.voices[0]!.speakerId }));
+    expect(herta.cancel).toHaveBeenLastCalledWith("a"); expect(herta.stopWorker).toHaveBeenCalledOnce(); expect(herta.state.running).toBe(false);
+    // Staying with one voice never stops its worker (R172).
+    expect(await chat.engine.synthesize(unitFor("generic-zh", "c"), signal)).not.toBeNull();
+    expect(generic.stopWorker).not.toHaveBeenCalled(); expect(herta.stopWorker).toHaveBeenCalledOnce();
+    // A stop reaches the pack that is reading, and only once.
+    chat.engine.cancel("c"); chat.engine.cancel("c");
+    expect(generic.cancel.mock.calls.filter(([id]) => id === "c")).toHaveLength(1); expect(herta.cancel).toHaveBeenCalledOnce();
+    expect(await chat.engine.synthesize(unitFor("unknown"), signal)).toBeNull();
+  } finally { chat.dispose(); }
+  expect(herta.dispose).toHaveBeenCalledOnce(); expect(generic.dispose).toHaveBeenCalledOnce();
+});
+
+it("R180 warms the pack of the voice about to read and unloads the other; suspend unloads both", () => {
+  const { chat, herta, generic } = twoPacks();
+  chat.engine.warm!("herta-e72");
+  expect(herta.warm).toHaveBeenCalledOnce(); expect(generic.warm).not.toHaveBeenCalled();
+  chat.engine.warm!("generic-zh");
+  expect(generic.warm).toHaveBeenCalledOnce(); expect(herta.stopWorker).toHaveBeenCalledOnce();
+  chat.engine.suspend!();
+  expect(herta.stopWorker).toHaveBeenCalledTimes(2); expect(generic.stopWorker).toHaveBeenCalledOnce();
+  chat.dispose();
+  // Without a voice: the first pack that can read.
+  const second = twoPacks({ bundle: false }, {});
+  second.chat.engine.warm!();
+  expect(second.herta.warm).not.toHaveBeenCalled(); expect(second.generic.warm).toHaveBeenCalledOnce();
+  second.chat.dispose();
 });
