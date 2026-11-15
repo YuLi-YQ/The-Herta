@@ -408,6 +408,18 @@ export async function* runBackendTurnLoop(
         [workingState, stepNotice].filter((s) => s.length > 0).join("\n\n");
       let trailingState = trailerWith("");
 
+      // Some adapters add an immutable turn-owned image/user prefix only at
+      // translation time. Reserve it BEFORE fitting, once for this iteration;
+      // refitting and peak accounting must use that same snapshot. A broken
+      // adapter estimate fails before any request instead of undercounting it.
+      const extraPromptTokens = deps.provider.estimateExtraPromptTokens === undefined
+        ? 0 : deps.provider.estimateExtraPromptTokens();
+      if (!Number.isSafeInteger(extraPromptTokens) || extraPromptTokens < 0) {
+        throw new Error("invalid extra provider prompt working-set estimate");
+      }
+      const frameTokens = (state: string): number =>
+        estimateFrameBaseTokens(baseFrame, state) + extraPromptTokens;
+
       // Working-set budget (ADR 0025 slice 2): deterministic two-phase trim
       // of the frame COPY (clear old tool payloads, then drop oldest
       // groups). The durable transcript is untouched — every iteration
@@ -415,7 +427,7 @@ export async function* runBackendTurnLoop(
       // BEFORE a provider call is burned on it.
       let fit = fitMessagesToBudget({
         messages: deps.transcript.all(),
-        baseTokens: estimateFrameBaseTokens(baseFrame, trailingState),
+        baseTokens: frameTokens(trailingState),
         budget,
         lang,
       });
@@ -428,7 +440,7 @@ export async function* runBackendTurnLoop(
         );
         fit = fitMessagesToBudget({
           messages: deps.transcript.all(),
-          baseTokens: estimateFrameBaseTokens(baseFrame, trailingState),
+          baseTokens: frameTokens(trailingState),
           budget,
           lang,
         });
@@ -443,7 +455,7 @@ export async function* runBackendTurnLoop(
       trims.peakUntrimmed = Math.max(
         trims.peakUntrimmed,
         trimmed
-          ? estimateFrameBaseTokens(baseFrame, trailingState) +
+          ? frameTokens(trailingState) +
               estimateMessagesTokens(deps.transcript.all())
           : fit.estimatedTokens,
       );

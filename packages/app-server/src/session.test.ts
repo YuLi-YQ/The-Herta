@@ -22,6 +22,7 @@ import {
   spanEditedFiles,
 } from "./session.js";
 import { createSessionHost } from "./session-host.js";
+import { SessionAttachments } from "./session-attachments.js";
 import type { BackendStack } from "./session-wiring.js";
 import { makePng } from "./testing/image-fixtures.js";
 import {
@@ -135,6 +136,38 @@ describe("Session — createSession + basic record state", () => {
     expect(host.activeSession).toBe(second);
     expect(first.sessionId).not.toBe(second.sessionId);
     await host.closeActiveSession();
+  });
+
+  it("R184 close cancels unfinished attachment I/O before waiting for interrupt", async () => {
+    const host = createSessionHost(mkConfig()), session = await host.createSession({});
+    let release!: () => void;
+    const gate = new Promise<{ ok: boolean }>(resolve => { release = () => resolve({ ok: true }); });
+    const interrupt = vi.spyOn(session, "interrupt").mockImplementation(() => gate);
+    let closing: Promise<void> | undefined;
+    try {
+      const pending = session.stageImages!([{ bytes: makePng(8, 8), name: "unfinished.png" }], { job: "during-close" });
+      closing = session.close();
+      expect(interrupt).toHaveBeenCalledTimes(1);
+      expect(await pending).toMatchObject({ ok: true, staged: [], rejected: [{ name: "unfinished.png", reason: "cancelled" }] });
+      release(); await closing;
+    } finally { release(); await closing?.catch(() => undefined); interrupt.mockRestore(); await host.closeActiveSession(); }
+  });
+
+  it("R184 observes an early suspend failure while interrupt is still pending", async () => {
+    const host = createSessionHost(mkConfig()), session = await host.createSession({});
+    let release!: () => void;
+    const gate = new Promise<{ ok: boolean }>(resolve => { release = () => resolve({ ok: true }); });
+    const interrupt = vi.spyOn(session, "interrupt").mockImplementation(() => gate);
+    const failure = new Error("fixture suspend failed");
+    const suspend = vi.spyOn(SessionAttachments.prototype, "suspendStaged").mockRejectedValueOnce(failure);
+    const closing = session.close();
+    // Observe close as well: only the inner suspend rejection would be unhandled without the fix.
+    const result = closing.catch(error => error);
+    try {
+      await new Promise<void>(resolve => setImmediate(resolve));
+      expect(suspend).toHaveBeenCalledTimes(1);
+      release(); expect(await result).toBe(failure);
+    } finally { release(); await result; interrupt.mockRestore(); suspend.mockRestore(); await host.closeActiveSession(); }
   });
 
   it("a new host session defaults the backend workspace to the managed sandbox", async () => {
@@ -1124,7 +1157,7 @@ describe("Session — setWorkspace / resetWorkspace", () => {
  * the backend chat provider with a no-tool-call response is enough to drive a
  * true no-op delegation without any custom runtime wiring.
  */
-async function mkNoopBanzhuanSession(cfg: AppServerConfig): Promise<{
+async function mkNoopBanzhuanSession(cfg: AppServerConfig, estimateExtraPromptTokens?: () => number): Promise<{
   session: SessionImpl;
   cleanup: () => Promise<void>;
 }> {
@@ -1183,7 +1216,7 @@ async function mkNoopBanzhuanSession(cfg: AppServerConfig): Promise<{
     deps: {
       providerOverrides: {
         actor: actorStub,
-        backend: backendStub,
+        backend: estimateExtraPromptTokens ? { ...backendStub, estimateExtraPromptTokens } : backendStub,
         router: stubRouter,
         // No network in tests — see mkStubSession's title note.
         title: stubChatProvider([]),
@@ -1202,6 +1235,21 @@ async function mkNoopBanzhuanSession(cfg: AppServerConfig): Promise<{
 }
 
 describe("Session — noop-marker reaches the live record stream", () => {
+  it("R184 forwards the provider's image allowance through the plan-gating backend wrapper", async () => {
+    const wiring = await import("./session-wiring.js");
+    const capture = vi.spyOn(wiring, "createBackendStack"), estimate = vi.fn(() => 3456);
+    let cleanup: (() => Promise<void>) | undefined;
+    try {
+      ({ cleanup } = await mkNoopBanzhuanSession(mkConfig(), estimate));
+      const supplied = capture.mock.calls.at(-1)?.[0]?.backendProvider;
+      expect(supplied?.estimateExtraPromptTokens?.()).toBe(3456);
+      expect(estimate).toHaveBeenCalledTimes(1);
+      // A defined-but-invalid provider allowance must reach the core validator, not turn into zero.
+      estimate.mockReturnValueOnce(undefined as never);
+      expect(supplied?.estimateExtraPromptTokens?.()).toBeUndefined();
+    } finally { capture.mockRestore(); await cleanup?.(); }
+  });
+
   it("emits a role:'noop-marker' block on subscribeRecord for a no-op @板砖 turn", async () => {
     const cfg = mkConfig();
     const { session, cleanup } = await mkNoopBanzhuanSession(cfg);

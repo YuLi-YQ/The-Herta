@@ -66,6 +66,37 @@ function messageText(m: Message): string {
   return toolResultText(m);
 }
 
+/** An internal working-set allowance, not a provider tokenizer, billable usage,
+ *  or guaranteed upper bound. These messages have no normalized dimensions or
+ *  model-specific image detail, so count actual attached pictures rather than
+ *  treating their base64 bytes as text. Keep each picture's reservation fixed
+ *  and bounded; the real request/transport retains its independent image caps. */
+export const IMAGE_PROMPT_TOKEN_ALLOWANCE = 4_096;
+
+export function estimateImagePromptTokens(imageCount: number): number {
+  if (!Number.isSafeInteger(imageCount) || imageCount < 0) {
+    throw new RangeError("invalid image count for working-set estimate");
+  }
+  const tokens = imageCount * IMAGE_PROMPT_TOKEN_ALLOWANCE;
+  if (!Number.isSafeInteger(tokens)) {
+    throw new RangeError("image working-set estimate exceeds safe integer range");
+  }
+  return tokens;
+}
+
+/** The legacy translator emits pictures from a tool result as one extra user
+ *  message: a path label plus the image parts. None of the data URIs are read
+ *  by the text estimator. Phase-1 cleared stubs deliberately retain no images. */
+function toolImageTokens(m: ToolMessage): number {
+  const images = m.result.images;
+  if (!images?.length) return 0;
+  return (
+    estimateImagePromptTokens(images.length) +
+    estimatePromptTokens(`[${images.map((image) => image.path).join(", ")}]`) +
+    4
+  );
+}
+
 /**
  * Per-message estimates, memoized on message IDENTITY (2026-09-03).
  *
@@ -84,7 +115,9 @@ const messageTokenCache = new WeakMap<Message, number>();
 function messageTokens(m: Message): number {
   const cached = messageTokenCache.get(m);
   if (cached !== undefined) return cached;
-  const t = estimatePromptTokens(messageText(m)) + 4;
+  const t =
+    estimatePromptTokens(messageText(m)) + 4 +
+    (m.role === "tool" ? toolImageTokens(m) : 0);
   messageTokenCache.set(m, t);
   return t;
 }

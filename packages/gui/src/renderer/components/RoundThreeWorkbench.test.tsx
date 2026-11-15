@@ -2403,6 +2403,130 @@ it("R118 names each staging call's card and cancels it in the main process", asy
   ).toBeNull();
 });
 
+describe("R184 immediate staging cancellation belongs to the original task and generation", () => {
+  const issues = (id: string) => `the-herta.pending-attach-issues.v1.${id}`;
+  function gate() {
+    let release!: () => void;
+    const promise = new Promise<void>(resolve => { release = resolve; });
+    return { promise, release };
+  }
+  function picture(task: string, name: string, id: string) {
+    return { ok: true as const, staged: [{ id, name, path: `.herta/attachments/${task}/${name}`, width: 800, height: 600 }], rejected: [] };
+  }
+  it("cancels before a delayed stage resolves on A to B, keeps A's retry card and removes only the raced source copy", async () => {
+    const mock = createMockHertaBridge({ pickAttachmentsResult: ["C:\\test\\slow.png"] }), pending = gate();
+    mock.bridge.stageImages = vi.fn(async (task) => { await pending.promise; return picture(task, "slow.png", "old-picture"); });
+    render(<App bridge={mock.bridge} />); act(() => mock.emitReset(snapshot("a")));
+    fireEvent.click(screen.getByRole("button", { name: "添加文件" }));
+    await screen.findByRole("button", { name: "取消添加 slow.png" });
+    const job = vi.mocked(mock.bridge.stageImages).mock.calls[0]?.[2];
+    act(() => mock.emitReset(snapshot("b")));
+    expect(mock.calls.cancelStaging).toEqual([["a", job]]);
+    expect(screen.queryByRole("button", { name: "取消添加 slow.png" })).toBeNull();
+    expect(localStorage.getItem(issues("a"))).toContain("slow.png");
+    expect(localStorage.getItem(issues("b"))).toBeNull();
+    await act(async () => pending.release());
+    expect(mock.calls.unstageImage).toEqual([["a", "old-picture"]]);
+    expect(screen.queryByRole("button", { name: "查看图片 slow.png" })).toBeNull();
+    act(() => mock.emitReset(snapshot("a")));
+    await screen.findByRole("button", { name: "重试添加 slow.png" });
+    expect(mock.calls.cancelStaging).toEqual([["a", job]]);
+  });
+  it("does not cancel or replace newer A work when an older A to B to A import finally answers", async () => {
+    const mock = createMockHertaBridge({ pickAttachmentsResult: ["C:\\test\\same.png"] }), pending = gate();
+    let call = 0;
+    mock.bridge.stageImages = vi.fn(async (task) => {
+      if (++call === 1) { await pending.promise; return picture(task, "same.png", "old-picture"); }
+      return picture(task, "same.png", "new-picture");
+    });
+    render(<App bridge={mock.bridge} />); act(() => mock.emitReset(snapshot("a")));
+    fireEvent.click(screen.getByRole("button", { name: "添加文件" }));
+    await screen.findByRole("button", { name: "取消添加 same.png" });
+    const oldJob = vi.mocked(mock.bridge.stageImages).mock.calls[0]?.[2];
+    act(() => mock.emitReset(snapshot("b"))); act(() => mock.emitReset(snapshot("a")));
+    fireEvent.click(screen.getByRole("button", { name: "添加文件" }));
+    await screen.findByRole("button", { name: "查看图片 same.png" });
+    expect(vi.mocked(mock.bridge.stageImages).mock.calls[1]?.[2]).not.toBe(oldJob);
+    await act(async () => pending.release());
+    expect(mock.calls.cancelStaging).toEqual([["a", oldJob]]);
+    expect(mock.calls.unstageImage).toEqual([["a", "old-picture"]]);
+    expect(screen.getByRole("button", { name: "查看图片 same.png" })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "重试添加 same.png" })).toBeInTheDocument();
+  });
+  it("cancels only the started call on unmount and never starts the remaining batch", async () => {
+    const mock = createMockHertaBridge({ pickAttachmentsResult: ["C:\\test\\slow.png", "C:\\test\\queued.png"] }), pending = gate();
+    mock.bridge.stageImages = vi.fn(async (task) => { await pending.promise; return picture(task, "slow.png", "closed-picture"); });
+    const view = render(<App bridge={mock.bridge} />); act(() => mock.emitReset(snapshot("a")));
+    fireEvent.click(screen.getByRole("button", { name: "添加文件" }));
+    await screen.findByRole("button", { name: "取消添加 queued.png" });
+    const job = vi.mocked(mock.bridge.stageImages).mock.calls[0]?.[2];
+    view.unmount();
+    expect(mock.calls.cancelStaging).toEqual([["a", job]]);
+    expect(JSON.parse(localStorage.getItem(issues("a"))!)).toHaveLength(2);
+    await act(async () => pending.release());
+    expect(mock.bridge.stageImages).toHaveBeenCalledTimes(1);
+    expect(mock.calls.unstageImage).toEqual([["a", "closed-picture"]]);
+  });
+  it("does not send main cancellation for queued files, or repeat an explicitly cancelled job during later cleanup", async () => {
+    const mock = createMockHertaBridge({ pickAttachmentsResult: ["C:\\test\\slow.png", "C:\\test\\queued.png"] }), pending = gate();
+    mock.bridge.stageImages = vi.fn(async (task) => { await pending.promise; return picture(task, "slow.png", "cancelled-picture"); });
+    const view = render(<App bridge={mock.bridge} />); act(() => mock.emitReset(snapshot("a")));
+    fireEvent.click(screen.getByRole("button", { name: "添加文件" }));
+    fireEvent.click(await screen.findByRole("button", { name: "取消添加 queued.png" }));
+    expect(mock.calls.cancelStaging).toEqual([]);
+    fireEvent.click(screen.getByRole("button", { name: "取消添加 slow.png" }));
+    const job = vi.mocked(mock.bridge.stageImages).mock.calls[0]?.[2];
+    expect(mock.calls.cancelStaging).toEqual([["a", job]]);
+    expect(localStorage.getItem(issues("a"))).toBeNull();
+    act(() => mock.emitReset(snapshot("b"))); view.unmount();
+    expect(mock.calls.cancelStaging).toEqual([["a", job]]);
+    await act(async () => pending.release());
+    expect(mock.bridge.stageImages).toHaveBeenCalledTimes(1);
+    expect(mock.calls.unstageImage).toEqual([["a", "cancelled-picture"]]);
+  });
+  it("leaves already staged pictures alone when a later file in that batch is cancelled by switching", async () => {
+    const mock = createMockHertaBridge({ pickAttachmentsResult: ["C:\\test\\kept.png", "C:\\test\\slow.png", "C:\\test\\queued.md"] }), pending = gate();
+    let call = 0;
+    mock.bridge.stageImages = vi.fn(async (task) => {
+      if (++call === 1) return picture(task, "kept.png", "kept-picture");
+      await pending.promise; return picture(task, "slow.png", "old-slow");
+    });
+    const view = render(<App bridge={mock.bridge} />); act(() => mock.emitReset(snapshot("a")));
+    fireEvent.click(screen.getByRole("button", { name: "添加文件" }));
+    await screen.findByRole("button", { name: "查看图片 kept.png" });
+    await waitFor(() => expect(mock.bridge.stageImages).toHaveBeenCalledTimes(2));
+    const job = vi.mocked(mock.bridge.stageImages).mock.calls[1]?.[2];
+    act(() => mock.emitReset(snapshot("b")));
+    expect(mock.calls.cancelStaging).toEqual([["a", job]]);
+    await act(async () => pending.release());
+    expect(mock.bridge.stageImages).toHaveBeenCalledTimes(2);
+    expect(mock.calls.unstageImage).toEqual([["a", "old-slow"]]);
+    expect(JSON.parse(localStorage.getItem(issues("a"))!)).toEqual(expect.arrayContaining([
+      expect.objectContaining({ name: "slow.png" }), expect.objectContaining({ name: "queued.md" }),
+    ]));
+    expect(localStorage.getItem(issues("a"))).not.toContain("kept.png");
+    view.unmount(); expect(mock.calls.cancelStaging).toEqual([["a", job]]);
+  });
+  it("cannot let a cancelled older same-task result displace a same-name import started afterward", async () => {
+    const mock = createMockHertaBridge({ pickAttachmentsResult: ["C:\\test\\same.png"] }), pending = gate();
+    let call = 0;
+    mock.bridge.stageImages = vi.fn(async (task) => {
+      if (++call === 1) { await pending.promise; return picture(task, "same.png", "cancelled-picture"); }
+      return picture(task, "same.png", "new-picture");
+    });
+    const view = render(<App bridge={mock.bridge} />); act(() => mock.emitReset(snapshot("a")));
+    fireEvent.click(screen.getByRole("button", { name: "添加文件" }));
+    fireEvent.click(await screen.findByRole("button", { name: "取消添加 same.png" }));
+    const oldJob = vi.mocked(mock.bridge.stageImages).mock.calls[0]?.[2];
+    fireEvent.click(screen.getByRole("button", { name: "添加文件" }));
+    await screen.findByRole("button", { name: "查看图片 same.png" });
+    await act(async () => pending.release());
+    expect(mock.calls.unstageImage).toEqual([["a", "cancelled-picture"]]);
+    expect(screen.getByRole("button", { name: "查看图片 same.png" })).toBeInTheDocument();
+    view.unmount(); expect(mock.calls.cancelStaging).toEqual([["a", oldJob]]);
+  });
+});
+
 it("keeps both areas in one top bar and Settings at both lists' foot (R161)", async () => {
   const mock = createMockHertaBridge();
   render(<App bridge={mock.bridge} />);

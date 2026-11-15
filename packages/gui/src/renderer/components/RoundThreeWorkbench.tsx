@@ -653,6 +653,8 @@ export function RoundThreeWorkbench(): JSX.Element {
   const sessionRevision = useRef(0);
   if (activeId.current !== session.sessionId) sessionRevision.current += 1;
   activeId.current = session.sessionId;
+  const attachmentsMounted = useRef(true), attachmentBridge = useRef(bridge);
+  attachmentBridge.current = bridge;
   // What the next message carries, as cards in the composer until it is sent (R79).
   // Pictures are staged main-side and come back with the task's snapshot; other
   // files wait here as paths and are added to the task with the message, right
@@ -681,7 +683,34 @@ export function RoundThreeWorkbench(): JSX.Element {
     else if (resetAsked.current) resetOffer.current?.focus({ preventScroll: true });
     resetAsked.current = resetAsk;
   }, [resetAsk]);
-  const cancelledAttach = useRef(new Set<string>());
+  type AttachmentJob = {
+    readonly key: string; readonly sessionId: string; readonly revision: number;
+    readonly bridge: typeof bridge; readonly input: AttachInput; readonly name: string;
+    started: boolean; cancelled: boolean; cancelSent: boolean;
+  };
+  const attachmentJobs = useRef(new Map<string, AttachmentJob>());
+  const cancelAttachmentJob = useCallback((job: AttachmentJob) => {
+    job.cancelled = true;
+    // Queued files have not reached main. A started job is cancelled exactly once,
+    // through the bridge and task that own it, even if the current task changed.
+    if (job.started && !job.cancelSent) {
+      job.cancelSent = true;
+      try { void Promise.resolve(job.bridge.cancelStaging?.(job.sessionId, job.key)).catch(() => undefined); }
+      catch { /* A late stage result is still removed below if cancellation could not be sent. */ }
+    }
+    if (attachmentJobs.current.get(job.key) === job) attachmentJobs.current.delete(job.key);
+  }, []);
+  useLayoutEffect(() => {
+    attachmentsMounted.current = true;
+    const id = session.sessionId, revision = sessionRevision.current;
+    return () => {
+      attachmentsMounted.current = false;
+      for (const job of attachmentJobs.current.values()) {
+        if (job.sessionId === id && job.revision === revision && job.bridge === bridge) cancelAttachmentJob(job);
+      }
+      // Recovery cards stay with their original task; only in-flight work is stopped.
+    };
+  }, [session.sessionId, bridge, cancelAttachmentJob]);
   const attachSerial = useRef(0);
   useEffect(() => {
     // A task's documents wait with it, like a chat's (R70).
@@ -735,56 +764,66 @@ export function RoundThreeWorkbench(): JSX.Element {
    *  file waits as a path, and a refused one keeps a card that says why. */
   const addAttachments = async (id: string, inputs: readonly AttachInput[]) => {
     const revision = sessionRevision.current;
-    const current = () => activeId.current === id && sessionRevision.current === revision;
+    const current = () => attachmentsMounted.current && attachmentBridge.current === bridge
+      && activeId.current === id && sessionRevision.current === revision;
+    if (!current()) return;
     setNotice("");
     setError("");
     setAttachError("");
-    const picked = inputs.map((input) => ({
+    const picked = inputs.map((input): AttachmentJob => ({
       key: `w${++attachSerial.current}-${crypto.randomUUID()}`,
       input,
       name: input.name,
+      sessionId: id, revision, bridge, started: false, cancelled: false, cancelSent: false,
     }));
+    for (const job of picked) attachmentJobs.current.set(job.key, job);
     setAttachReading((r) => [...r, ...picked.map((p) => ({ id: p.key, name: p.name }))]);
     // On record until it becomes an attachment (R99); a paste keeps its name, never its bytes.
     keepIssues(id, (list) => [
       ...list,
       ...picked.map((p): AttachIssue => ({ id: p.key, name: p.name, ...(p.input.path !== undefined ? { path: p.input.path } : {}) })),
     ]);
-    for (const p of picked) {
-      if (!current()) return;
-      if (cancelledAttach.current.has(p.key)) continue;
-      let staged: StagedImageInfo | null = null;
-      let document = false;
-      let refusal = "文件未能读取，请检查文件是否可读。";
-      try {
-        // The card's key is the job a cancel names (R118).
-        const reply = await bridge.stageImages(id, [p.input], p.key);
-        if (!reply.ok) refusal = stagingRefusal(reply.message);
-        else if (reply.staged[0]) staged = reply.staged[0];
-        else if (reply.rejected[0]?.reason === "not_image") {
-          // Only a file on disk can wait as a document; pasted bytes must be a picture.
-          if (p.input.path !== undefined) document = true;
-          else refusal = "只能粘贴 PNG、JPEG 等图片。";
-        } else refusal = stagingRefusal(reply.rejected[0]?.reason);
-      } catch {
-        /* the default refusal says so */
-      }
-      // Cancelled while it was staged, or the task changed: the copy is dropped. Since R118 a
-      // cancel that reached the main process in time leaves no copy; this catches one that did not.
-      if (!current() || cancelledAttach.current.has(p.key)) {
-        if (staged) void bridge.unstageImage(id, staged.id);
+    try {
+      for (const p of picked) {
         if (!current()) return;
-        continue;
+        if (p.cancelled) continue;
+        let staged: StagedImageInfo | null = null;
+        let document = false;
+        let refusal = "文件未能读取，请检查文件是否可读。";
+        try {
+          // The card's key is the job a cancel names (R118).
+          p.started = true;
+          const reply = await p.bridge.stageImages(id, [p.input], p.key);
+          if (!reply.ok) refusal = stagingRefusal(reply.message);
+          else if (reply.staged[0]) staged = reply.staged[0];
+          else if (reply.rejected[0]?.reason === "not_image") {
+            // Only a file on disk can wait as a document; pasted bytes must be a picture.
+            if (p.input.path !== undefined) document = true;
+            else refusal = "只能粘贴 PNG、JPEG 等图片。";
+          } else refusal = stagingRefusal(reply.rejected[0]?.reason);
+        } catch {
+          /* the default refusal says so */
+        }
+        // Cancelled while it was staged, or the task changed: the copy is dropped. Since R118 a
+        // cancel that reached the main process in time leaves no copy; this catches one that did not.
+        if (!current() || p.cancelled) {
+          if (staged) void p.bridge.unstageImage(id, staged.id).catch(() => undefined);
+          if (!current()) return;
+          continue;
+        }
+        if (attachmentJobs.current.get(p.key) === p) attachmentJobs.current.delete(p.key);
+        setAttachReading((r) => r.filter((x) => x.id !== p.key));
+        if (staged) setPendingImages((list) => [...list, staged]);
+        else if (document && p.input.path !== undefined) {
+          // Read the current queue after the await: a user may have removed a
+          // previous document while this file was being staged.
+          keepDocs(id, [...(docsBySession.current.get(id) ?? []), { id: p.key, path: p.input.path, name: p.name }]);
+        } else setAttachFailed((list) => [...list, { id: p.key, input: p.input, error: refusal }]);
+        if (staged || document) keepIssues(id, (list) => list.filter((i) => i.id !== p.key));
+        else keepIssues(id, (list) => list.map((i) => (i.id === p.key ? { ...i, error: refusal } : i)));
       }
-      setAttachReading((r) => r.filter((x) => x.id !== p.key));
-      if (staged) setPendingImages((list) => [...list, staged]);
-      else if (document && p.input.path !== undefined) {
-        // Read the current queue after the await: a user may have removed a
-        // previous document while this file was being staged.
-        keepDocs(id, [...(docsBySession.current.get(id) ?? []), { id: p.key, path: p.input.path, name: p.name }]);
-      } else setAttachFailed((list) => [...list, { id: p.key, input: p.input, error: refusal }]);
-      if (staged || document) keepIssues(id, (list) => list.filter((i) => i.id !== p.key));
-      else keepIssues(id, (list) => list.map((i) => (i.id === p.key ? { ...i, error: refusal } : i)));
+    } finally {
+      for (const p of picked) if (attachmentJobs.current.get(p.key) === p) attachmentJobs.current.delete(p.key);
     }
   };
   const canAttach = (): boolean =>
@@ -2623,14 +2662,11 @@ export function RoundThreeWorkbench(): JSX.Element {
               disabled={busy || operation}
               onRemove={removePendingAttachment}
               onCancel={(key) => {
-                cancelledAttach.current.add(key.slice(2));
-                // R118: stop the read and the copy in the main process, not only the card.
-                if (session.sessionId)
-                  void bridge
-                    .cancelStaging?.(session.sessionId, key.slice(2))
-                    .catch(() => undefined);
-                setAttachReading((r) => r.filter((x) => x.id !== key.slice(2)));
-                if (session.sessionId) keepIssues(session.sessionId, (list) => list.filter((i) => i.id !== key.slice(2)));
+                const job = attachmentJobs.current.get(key.slice(2));
+                if (!job || job.sessionId !== session.sessionId || job.revision !== sessionRevision.current || job.bridge !== bridge) return;
+                cancelAttachmentJob(job);
+                setAttachReading((r) => r.filter((x) => x.id !== job.key));
+                keepIssues(job.sessionId, (list) => list.filter((i) => i.id !== job.key));
               }}
               onRetry={(key) => {
                 const failed = attachFailed.find((f) => f.id === key.slice(2));

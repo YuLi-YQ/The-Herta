@@ -3,6 +3,7 @@ import { existsSync } from "node:fs";
 import {
   cp,
   mkdir,
+  open,
   readdir,
   readFile,
   rm,
@@ -508,17 +509,32 @@ async function storeBytes(opts: {
   readonly sessionId: string;
   readonly storedName: string;
   readonly bytes: Uint8Array;
+  /** Only the staged path supplies a signal; its output has a per-copy unique name. */
+  readonly signal?: AbortSignal;
 }): Promise<string | null> {
   const dir = attachmentDirFor(opts.sessionId);
+  const output = join(opts.workspaceRoot, ...dir.split("/"), opts.storedName);
+  let ownsOutput = false;
   try {
+    opts.signal?.throwIfAborted();
     const absDir = join(opts.workspaceRoot, ...dir.split("/"));
     await mkdir(absDir, { recursive: true });
-    await writeFile(join(absDir, opts.storedName), opts.bytes);
+    if (opts.signal) {
+      opts.signal.throwIfAborted();
+      // An exclusive handle makes failure cleanup belong to this copy only: a collision
+      // never overwrites or deletes a file another pending/committed picture owns.
+      const handle = await open(output, "wx");
+      ownsOutput = true;
+      try { await handle.writeFile(opts.bytes, { signal: opts.signal }); }
+      finally { await handle.close(); }
+      opts.signal.throwIfAborted();
+    } else await writeFile(output, opts.bytes);
     // Same reason as every other `.herta` writer (audit BL6): in a real repo,
     // the first `git add -A` after an attach would otherwise sweep the user's
     // own documents into a commit. Best-effort by its own contract.
     ensureHertaGitignore(opts.workspaceRoot);
   } catch {
+    if (ownsOutput) await rm(output, { force: true }).catch(() => undefined);
     return null;
   }
   return `${dir}/${opts.storedName}`;
@@ -913,6 +929,7 @@ export async function storeImage(opts: {
   readonly sessionId: string;
   /** Per-copy uniqueness for the STAGED path — see safeStoredName. */
   readonly disambiguator?: string;
+  readonly signal?: AbortSignal;
 }): Promise<StoreImageResult> {
   const relPath = await storeBytes({
     workspaceRoot: opts.workspaceRoot,
@@ -923,6 +940,7 @@ export async function storeImage(opts: {
       opts.disambiguator,
     ),
     bytes: opts.bytes,
+    ...(opts.signal !== undefined ? { signal: opts.signal } : {}),
   });
   if (relPath === null) {
     return { ok: false, failed: notStored(opts.displayName, "read_error") };
@@ -1081,11 +1099,12 @@ export async function stageImageSource(opts: {
     bytes,
     workspaceRoot: opts.workspaceRoot,
     sessionId: opts.sessionId,
+    ...(opts.signal !== undefined ? { signal: opts.signal } : {}),
     ...(opts.disambiguator !== undefined
       ? { disambiguator: opts.disambiguator }
       : {}),
   });
-  return result.ok ? result : { ok: false, reason: "not_saved" };
+  return result.ok ? result : { ok: false, reason: opts.signal?.aborted ? "cancelled" : "not_saved" };
 }
 
 /** Both phases, back to back — the direct (non-staged) attach path. */

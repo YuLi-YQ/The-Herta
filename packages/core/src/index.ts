@@ -51,7 +51,9 @@ export {
   type BackendPromptBudget,
   DEFAULT_BACKEND_PROMPT_BUDGET,
   estimateFrameBaseTokens,
+  estimateImagePromptTokens,
   estimateMessagesTokens,
+  IMAGE_PROMPT_TOKEN_ALLOWANCE,
   type FitResult,
   fitMessagesToBudget,
 } from "./backend/context-budget.js";

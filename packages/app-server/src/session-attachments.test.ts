@@ -1,4 +1,4 @@
-import { mkdtempSync, readFileSync, writeFileSync } from "node:fs";
+import { existsSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import type { TerminalRecord, TerminalRecordBlock } from "@herta/core";
@@ -186,5 +186,60 @@ describe("SessionAttachments — cancelling a staging job (R118)", () => {
     const r = await running;
     expect(r.ok && r.staged.map((s) => s.name)).toEqual(["a.png"]);
     expect(r.ok && r.rejected).toEqual([]);
+  });
+
+  it("R184 suspend aborts every active call, including unnamed and duplicate-job calls, before queued files start", async () => {
+    const ws = mkdtempSync(join(tmpdir(), "herta-stage-close-")); dirs.push(ws);
+    let captions = 0;
+    const attachments = make(ws, async () => { ++captions; return "unused"; });
+    const png = makePng(8, 8);
+    const first = attachments.stageImages([{ bytes: png, name: "a.png" }, { bytes: png, name: "queued.png" }], { job: "shared" });
+    const duplicate = attachments.stageImages([{ bytes: png, name: "duplicate.png" }], { job: "shared" });
+    const unnamed = attachments.stageImages([{ bytes: png, name: "unnamed.png" }]);
+    await attachments.suspendStaged();
+    const results = await Promise.all([first, duplicate, unnamed]);
+    expect(results.map(result => result.ok && result.staged)).toEqual([[], [], []]);
+    expect(results.flatMap(result => result.ok ? result.rejected : [])).toEqual([
+      { name: "a.png", reason: "cancelled" }, { name: "queued.png", reason: "cancelled" },
+      { name: "duplicate.png", reason: "cancelled" }, { name: "unnamed.png", reason: "cancelled" },
+    ]);
+    expect(captions).toBe(0);
+    expect(attachments.cancelStaging("shared")).toBe(false);
+    expect(await attachments.stageImages([{ bytes: png, name: "late.png" }])).toMatchObject({
+      ok: true, staged: [], rejected: [{ name: "late.png", reason: "cancelled" }],
+    });
+  });
+
+  it("R184 duplicate job IDs never take over the named cancellation owner", async () => {
+    const ws = mkdtempSync(join(tmpdir(), "herta-stage-close-")); dirs.push(ws);
+    const attachments = make(ws, async () => "x"), png = makePng(8, 8);
+    const first = attachments.stageImages([{ bytes: png, name: "first.png" }], { job: "same" });
+    const duplicate = attachments.stageImages([{ bytes: png, name: "second.png" }], { job: "same" });
+    expect(attachments.cancelStaging("same")).toBe(true);
+    expect(await first).toMatchObject({ ok: true, staged: [], rejected: [{ reason: "cancelled" }] });
+    expect(await duplicate).toMatchObject({ ok: true, staged: [{ name: "second.png" }], rejected: [] });
+    expect(attachments.cancelStaging("same")).toBe(false);
+    await attachments.suspendStaged();
+  });
+
+  it("R184 suspend preserves completed durable pictures and original files while cancelling a new copy", async () => {
+    const ws = mkdtempSync(join(tmpdir(), "herta-stage-close-")); dirs.push(ws);
+    const png = makePng(8, 8), source = join(ws, "original.png"), journal = join(ws, "pending.json");
+    writeFileSync(source, png);
+    const create = () => new SessionAttachments({ sessionId: "durable-task", lang: "zh", wsHolder: { current: ws },
+      pendingImageJournalPath: journal, captionImage: null, deliverImages: true, turnInFlight: () => false,
+      driver: { getRecord: () => [] as unknown as TerminalRecord } as never, onAppended: () => {}, onReplaced: () => {} });
+    const attachments = create();
+    const kept = await attachments.stageImages([{ path: source, name: "original.png" }], { job: "kept" });
+    expect(kept.ok && kept.staged).toHaveLength(1);
+    if (!kept.ok) throw new Error("fixture staging refused");
+    const pending = attachments.stageImages([{ bytes: png, name: "unfinished.png" }], { job: "unfinished" });
+    await attachments.suspendStaged();
+    expect(await pending).toMatchObject({ ok: true, staged: [], rejected: [{ name: "unfinished.png", reason: "cancelled" }] });
+    const restored = create();
+    expect(restored.stagedImageList).toEqual(kept.staged);
+    expect(existsSync(join(ws, kept.staged[0]!.path))).toBe(true);
+    expect(readFileSync(source)).toEqual(png);
+    await restored.suspendStaged();
   });
 });

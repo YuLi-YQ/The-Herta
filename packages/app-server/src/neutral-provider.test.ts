@@ -1,4 +1,5 @@
 import type { BackendPromptFrame, ToolCallRequest } from "@herta/core";
+import { estimateImagePromptTokens, estimatePromptTokens, fitMessagesToBudget } from "@herta/core";
 import type {
   ModelRequest,
   NativeContext,
@@ -149,4 +150,61 @@ describe("NeutralBackendProvider real frame/protocol boundary", () => {
       expect(requests[2]?.system).toBe(requests[0]?.system);
     });
   }
+});
+
+describe("R184 executor picture prefix budget", () => {
+  function fixture() {
+    const connection = config("openai-chat-completions"), requests: ModelRequest[] = [];
+    const adapter: ProtocolAdapter = { protocol: connection.protocol, listModels: async () => ({ models: [], nextCursor: null }),
+      async *stream(request) { requests.push(request); yield { type: "finished", reason: "stop" }; } };
+    const provider = new NeutralBackendProvider(() => adapter);
+    provider.turn = { snapshot: { sessionId: "owned-session", turnId: "owned-turn", bindings: {
+      persona: { providerId: connection.id, modelId: "persona" }, executor: { providerId: connection.id, modelId: "executor" },
+    }, persona: connection, executor: connection }, personaKey: null, executorKey: null };
+    const frame: BackendPromptFrame = { backendSystem: "execution contract", scopedRepoInstructions: "", scopedMemory: "", messages: [], toolSchemas: [] };
+    return { provider, requests, frame };
+  }
+
+  it("charges the same current-owned pictures and labels actually injected into the request", async () => {
+    const { provider, requests, frame } = fixture();
+    const image = { mimeType: "image/png" as const, data: "not-decoded-by-this-boundary" };
+    provider.pictures = { turnId: "owned-turn", messages: [
+      { role: "user", text: "first picture", images: [image] },
+      { role: "user", text: "second and third pictures", images: [image, image] },
+      { role: "user", text: "one historical picture was stopped and not sent" },
+    ] };
+    const extra = provider.estimateExtraPromptTokens();
+    await consume(provider, frame);
+    const prefix = requests[0]!.messages;
+    expect(prefix.reduce((count, message) => count + (message.role === "user" ? message.images?.length ?? 0 : 0), 0)).toBe(3);
+    const prefixText = prefix.reduce((sum, message) => sum + (message.role === "user" ? estimatePromptTokens(message.text) + 4 : 0), 0);
+    expect(extra).toBe(estimateImagePromptTokens(3) + prefixText);
+    // Fixed images live outside the trim-able core transcript, so even an empty text tail
+    // must fail honestly when its picture prefix alone exhausts the working-set ceiling.
+    expect(fitMessagesToBudget({ messages: [], baseTokens: extra, budget: { budgetTokens: 1000, keepRecentToolPayloads: 0 }, lang: "zh" }).overBudget).toBe(true);
+  });
+
+  it("does not charge stale, stopped-only or unsupported image rows or carry estimates into a later turn", () => {
+    const { provider } = fixture();
+    expect(provider.estimateExtraPromptTokens()).toBe(0);
+    provider.pictures = { turnId: "owned-turn", messages: [{ role: "user", text: "Pictures were stopped; no image blocks were sent." }] };
+    expect(provider.estimateExtraPromptTokens()).toBe(0);
+    provider.pictures = { turnId: "old-turn", messages: [{ role: "user", text: "stale", images: [{ mimeType: "image/png", data: "stale" }] }] };
+    expect(provider.estimateExtraPromptTokens()).toBe(0);
+    provider.pictures = { ...provider.pictures, turnId: "owned-turn" };
+    expect(provider.estimateExtraPromptTokens()).toBeGreaterThan(0);
+    provider.turn = { ...provider.turn!, snapshot: { ...provider.turn!.snapshot, turnId: "new-turn" } };
+    expect(provider.estimateExtraPromptTokens()).toBe(0);
+    provider.turn = null;
+    expect(provider.estimateExtraPromptTokens()).toBe(0);
+  });
+
+  it("does not read base64 payloads and observes the active image snapshot rather than a stale count cache", () => {
+    const { provider } = fixture();
+    const image = { mimeType: "image/png" as const, get data(): string { throw new Error("base64 must not be scanned to estimate vision tokens"); } };
+    provider.pictures = { turnId: "owned-turn", messages: [{ role: "user", text: "same label", images: [image] }] };
+    const one = provider.estimateExtraPromptTokens();
+    provider.pictures = { turnId: "owned-turn", messages: [{ role: "user", text: "same label", images: [image, image] }] };
+    expect(provider.estimateExtraPromptTokens() - one).toBe(estimateImagePromptTokens(1));
+  });
 });

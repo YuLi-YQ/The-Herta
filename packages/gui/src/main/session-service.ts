@@ -908,6 +908,9 @@ export function createSessionService(
   // tearing down the update / app-version / window-control handlers that
   // index.ts owns whenever a session service was disposed.
   const ownedChannels: string[] = [];
+  // A cancel can arrive just after the host switched away. It may address only a stage call
+  // this window already started, on its captured Session object (never an arbitrary old task).
+  const pendingStaging = new Map<string, { owner: Session; job: string; cancelled: boolean }>();
   const trustedSessionIpc = createTrustedSessionIpcGuard(wc, {
     appFileUrl: pathToFileURL(join(app.getAppPath(), "out/renderer/index.html"))
       .href,
@@ -1534,30 +1537,42 @@ export function createSessionService(
           return { ok: false as const, message: "attachments unavailable" };
         }
         // The card's id (R118), so a cancel reaches the read; anything else is ignored.
-        const r = await s.stageImages(
-          inputs,
-          typeof job === "string" && /^[\w-]{1,120}$/.test(job) ? { job } : {},
-        );
-        if (r.ok)
-          return { ok: true as const, staged: r.staged, rejected: r.rejected };
-        return {
-          ok: false as const,
-          message:
-            r.reason === "turn_in_progress"
-              ? "a turn is in progress"
-              : r.reason === "too_many_images"
-                ? "five images per message"
-                : r.reason === "workspace_changing"
-                  ? "workspace changing"
-                  : "no files",
-        };
+        const ownedJob = typeof job === "string" && /^[\w-]{1,120}$/.test(job) ? job : undefined;
+        const key = ownedJob === undefined ? undefined : `${sessionId}\0${ownedJob}`;
+        if (key !== undefined && pendingStaging.has(key))
+          return { ok: false as const, message: "attachment job already active" };
+        const ticket = ownedJob === undefined ? undefined : { owner: s, job: ownedJob, cancelled: false };
+        if (key !== undefined && ticket) pendingStaging.set(key, ticket);
+        try {
+          const r = await s.stageImages(inputs, ownedJob === undefined ? {} : { job: ownedJob });
+          if (r.ok && ticket?.cancelled) {
+            // The read may have settled just before abort. Only this request's returned ids,
+            // on its original session, are eligible; no new task or committed record is read.
+            await Promise.allSettled(r.staged.map(image => s.unstageImage?.(image.id)));
+            return { ok: true as const, staged: [], rejected: r.rejected };
+          }
+          if (r.ok) return { ok: true as const, staged: r.staged, rejected: r.rejected };
+          return {
+            ok: false as const,
+            message: r.reason === "turn_in_progress" ? "a turn is in progress"
+              : r.reason === "too_many_images" ? "five images per message"
+              : r.reason === "workspace_changing" ? "workspace changing" : "no files",
+          };
+        } finally {
+          if (key !== undefined && pendingStaging.get(key) === ticket) pendingStaging.delete(key);
+        }
       },
     );
-    // R118: the card cancelled while its picture was staged. Session-bound like unstage.
+    // Pending-job ownership survives activation changes; generic unstage remains active-only.
     handle(CMD.cancelStaging, (_e, sessionId: unknown, job: unknown) => {
+      if (typeof sessionId !== "string" || typeof job !== "string" || !/^[\w-]{1,120}$/.test(job)) return false;
+      const ticket = pendingStaging.get(`${sessionId}\0${job}`);
+      if (ticket) {
+        ticket.cancelled = true;
+        return ticket.owner.cancelStaging?.(ticket.job) ?? false;
+      }
       const s = host?.activeSession ?? null;
-      if (s === null || s.sessionId !== sessionId || typeof job !== "string")
-        return false;
+      if (s === null || s.sessionId !== sessionId) return false;
       return s.cancelStaging?.(job) ?? false;
     });
     handle(CMD.unstageImage, async (_e, sessionId: string, id: string) => {
@@ -2051,6 +2066,11 @@ export function createSessionService(
   }
 
   async function dispose(): Promise<void> {
+    for (const ticket of pendingStaging.values()) {
+      ticket.cancelled = true;
+      try { ticket.owner.cancelStaging?.(ticket.job); } catch { /* Session.close also cancels its own readers. */ }
+    }
+    pendingStaging.clear();
     chatVoiceModel.dispose();
     chatSpeech.dispose();
     chatSpeechEngine.dispose();

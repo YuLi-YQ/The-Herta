@@ -261,6 +261,58 @@ it("lets only the native selector provide an import path to the fixed model serv
   } finally { await service.dispose(); checks.modelService.mockReset(); }
 });
 
+it("R184 cancels only an accepted original staging owner across task switch and ABA, cleaning its late result", async () => {
+  let resolve!: (value: unknown) => void;
+  const pending = new Promise(done => { resolve = done; });
+  const original = { sessionId: "source-task", stageImages: vi.fn(() => pending), cancelStaging: vi.fn(() => true),
+    unstageImage: vi.fn(async () => true), record: [], stagedImageList: [] };
+  const next = { ...original, sessionId: "other-task", stageImages: vi.fn(), cancelStaging: vi.fn(() => false), unstageImage: vi.fn(async () => false) };
+  const reopened = { ...next, sessionId: "source-task", cancelStaging: vi.fn(() => false), unstageImage: vi.fn(async () => false) };
+  const host = { activeSession: null as typeof original | typeof next | null, setPdfPictureTranscription: vi.fn(),
+    reapOrphanedProcesses: vi.fn(async () => undefined), closeActiveSession: vi.fn(async () => undefined), dispose: vi.fn() };
+  checks.createHost.mockReturnValue(host);
+  const { wc, event } = trustedWindow(), service = createSessionService(wc, {} as BrowserWindow);
+  try {
+    await service.start(); host.activeSession = original;
+    const stage = checks.ipcHandle.mock.calls.find(([channel]) => channel === CMD.stageImages)?.[1];
+    const cancel = checks.ipcHandle.mock.calls.find(([channel]) => channel === CMD.cancelStaging)?.[1];
+    const unstage = checks.ipcHandle.mock.calls.find(([channel]) => channel === CMD.unstageImage)?.[1];
+    const reading = stage(event, original.sessionId, [{ path: "unit-picture.png", name: "same-name.png" }], "owned-job");
+    host.activeSession = next;
+    expect(cancel(event, original.sessionId, "unaccepted-job")).toBe(false);
+    expect(await unstage(event, original.sessionId, "guessed-image")).toBe(false);
+    host.activeSession = reopened;
+    // Same task ID is not the same Session object. The old pending ticket owns this job.
+    expect(await stage(event, reopened.sessionId, [{ path: "new.png" }], "owned-job")).toMatchObject({ ok: false });
+    expect(cancel(event, original.sessionId, "owned-job")).toBe(true);
+    expect(original.cancelStaging).toHaveBeenCalledExactlyOnceWith("owned-job");
+    expect(reopened.cancelStaging).not.toHaveBeenCalled(); expect(next.cancelStaging).not.toHaveBeenCalled();
+    resolve({ ok: true, staged: [{ id: "original-copy", name: "same-name.png", path: "owned-old-copy" }], rejected: [] });
+    expect(await reading).toMatchObject({ ok: true, staged: [] });
+    expect(original.unstageImage).toHaveBeenCalledExactlyOnceWith("original-copy");
+    expect(reopened.unstageImage).not.toHaveBeenCalled(); expect(next.unstageImage).not.toHaveBeenCalled();
+    host.activeSession = next;
+    expect(cancel(event, original.sessionId, "owned-job")).toBe(false);
+  } finally { host.activeSession = null; await service.dispose(); }
+});
+
+it("R184 releases accepted staging tickets after errors and aborts only pending calls when the window closes", async () => {
+  const stageImages = vi.fn().mockRejectedValueOnce(new Error("unit read failure"));
+  const owner = { sessionId: "source-task", stageImages, cancelStaging: vi.fn(() => true), record: [], stagedImageList: [] };
+  const host = { activeSession: null as typeof owner | null, setPdfPictureTranscription: vi.fn(),
+    reapOrphanedProcesses: vi.fn(async () => undefined), closeActiveSession: vi.fn(async () => undefined), dispose: vi.fn() };
+  checks.createHost.mockReturnValue(host);
+  const { wc, event } = trustedWindow(), service = createSessionService(wc, {} as BrowserWindow);
+  await service.start(); host.activeSession = owner;
+  const stage = checks.ipcHandle.mock.calls.find(([channel]) => channel === CMD.stageImages)?.[1];
+  await expect(stage(event, owner.sessionId, [{ path: "x.png" }], "reuse-after-error")).rejects.toThrow("unit read failure");
+  let finish!: (value: unknown) => void; stageImages.mockImplementationOnce(() => new Promise(done => { finish = done; }));
+  const reading = stage(event, owner.sessionId, [{ path: "x.png" }], "reuse-after-error");
+  host.activeSession = null; await service.dispose();
+  expect(owner.cancelStaging).toHaveBeenCalledExactlyOnceWith("reuse-after-error");
+  finish({ ok: true, staged: [], rejected: [] }); await reading;
+});
+
 it("refuses OS file opening before any path can reach an executable association", async () => {
   const { wc, event } = trustedWindow();
   const service = createSessionService(wc, {} as BrowserWindow);

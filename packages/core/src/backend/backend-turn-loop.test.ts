@@ -24,6 +24,7 @@ import type {
 import type { HertaTool } from "../types/tool.js";
 import { setUsageNoteSink, type UsageNote } from "../usage-note.js";
 import { BackendContextBuilder } from "./backend-context-builder.js";
+import { estimateFrameBaseTokens, estimateMessagesTokens } from "./context-budget.js";
 import {
   partitionToolCalls,
   runBackendTurnLoop,
@@ -873,6 +874,73 @@ describe("context budget + oversized-result persistence (ADR 0025 slice 2)", () 
     const failed = events.find((e) => e.type === "turn.failed");
     if (failed?.type !== "turn.failed") throw new Error("expected failure");
     expect(failed.error.message).toContain("working-set budget");
+  });
+});
+
+describe("adapter-owned picture prefix budget (R184)", () => {
+  async function collect(deps: Parameters<typeof runBackendTurnLoop>[0]) {
+    const events: AgentEvent[] = [];
+    for await (const event of runBackendTurnLoop(deps, sampleBrief, { signal: new AbortController().signal, userMessages: sampleUserMessages })) events.push(event);
+    return events;
+  }
+
+  it("fails before the first provider request when the extra prefix exhausts a frame that fits as text", async () => {
+    let calls = 0;
+    const turns = () => [(frame: ProviderPromptFrame): ProviderEvent[] => { calls++; return [{ type: "finish", reason: "stop" }]; }];
+    const plain = await collect({ ...buildDeps(new FakeProvider({ turns: turns() })), budget: { budgetTokens: 100_000, keepRecentToolPayloads: 1 } });
+    expect(plain.some(event => event.type === "turn.finished")).toBe(true);
+    calls = 0;
+    const provider = Object.assign(new FakeProvider({ turns: turns() }), { estimateExtraPromptTokens: () => 100_000 });
+    const rejected = await collect({ ...buildDeps(provider), budget: { budgetTokens: 100_000, keepRecentToolPayloads: 1 } });
+    expect(calls).toBe(0);
+    expect(rejected).toContainEqual(expect.objectContaining({ type: "turn.failed", error: expect.objectContaining({ kind: "internal", message: expect.stringContaining("working-set budget") }) }));
+  });
+
+  it.each([NaN, Infinity, -1, 0.5, Number.MAX_SAFE_INTEGER + 1, undefined])("refuses an invalid adapter estimate (%s) without calling the provider", async value => {
+    let calls = 0;
+    const provider = Object.assign(new FakeProvider({ turns: [() => { calls++; return [{ type: "finish", reason: "stop" }]; }] }), { estimateExtraPromptTokens: () => value as number });
+    const events = await collect(buildDeps(provider));
+    expect(calls).toBe(0);
+    expect(events).toContainEqual(expect.objectContaining({ type: "turn.failed", error: expect.objectContaining({ kind: "internal", message: "invalid extra provider prompt working-set estimate" }) }));
+  });
+
+  it("takes one prefix snapshot per iteration, including working-state refits and both peak counters", async () => {
+    const notes: UsageNote[] = [], sent: number[] = [], untrimmed: number[] = [];
+    let reads = 0;
+    const extra = 4096, fat = "A".repeat(60_000);
+    const remember = (frame: ProviderPromptFrame, id?: string): ProviderEvent[] => {
+      if (!("backendSystem" in frame)) throw new Error("not a backend frame");
+      const base = estimateFrameBaseTokens(frame, frame.trailingState ?? "") + extra;
+      sent.push(base + estimateMessagesTokens(frame.messages));
+      untrimmed.push(base + estimateMessagesTokens(deps.transcript.all()));
+      return id ? [{ type: "text-delta", text: fat }, { type: "tool-call-request", call: { id, tool: "noop", input: {} } }, { type: "finish", reason: "tool_calls" }] : [{ type: "finish", reason: "stop" }];
+    };
+    const provider = Object.assign(new FakeProvider({ turns: [frame => remember(frame, "first"), frame => remember(frame, "second"), frame => remember(frame)] }), { estimateExtraPromptTokens: () => { reads++; return extra; } });
+    const deps = { ...buildDeps(provider), budget: { budgetTokens: 26_000, keepRecentToolPayloads: 1 },
+      workingState: () => ({ changedFiles: [], background: [], findings: [], steers: ["keep current task"] }) };
+    deps.tools.register({ name: "noop", schema: () => ({ name: "noop", description: "", inputSchema: {} }), run: async () => ({ ok: true, summary: "done" }) });
+    setUsageNoteSink(note => notes.push(note));
+    try {
+      const events = await collect(deps);
+      expect(events.some(event => event.type === "turn.finished")).toBe(true);
+      expect(reads).toBe(3);
+      const note = notes.find(n => n.kind === "backend-run");
+      if (note?.kind !== "backend-run") throw new Error("missing usage note");
+      expect(note.droppedSteps).toBeGreaterThan(0);
+      expect(note.peakSent).toBe(Math.max(...sent));
+      expect(note.peakUntrimmed).toBe(Math.max(...untrimmed));
+      expect(note.peakSent).toBeLessThanOrEqual(deps.budget.budgetTokens);
+    } finally { setUsageNoteSink(undefined); }
+  });
+
+  it("checks an updated prefix before the next request without replaying the completed tool", async () => {
+    let reads = 0, requests = 0, tools = 0;
+    const provider = Object.assign(new FakeProvider({ turns: [() => { requests++; return [{ type: "tool-call-request", call: { id: "once", tool: "noop", input: {} } }, { type: "finish", reason: "tool_calls" }]; }, () => { requests++; return [{ type: "finish", reason: "stop" }]; }] }), { estimateExtraPromptTokens: () => ++reads === 1 ? 0 : 100_000 });
+    const deps = { ...buildDeps(provider), budget: { budgetTokens: 100_000, keepRecentToolPayloads: 1 } };
+    deps.tools.register({ name: "noop", schema: () => ({ name: "noop", description: "", inputSchema: {} }), run: async () => { tools++; return { ok: true, summary: "done" }; } });
+    const events = await collect(deps);
+    expect(reads).toBe(2); expect(requests).toBe(1); expect(tools).toBe(1);
+    expect(events.some(event => event.type === "turn.failed")).toBe(true);
   });
 });
 

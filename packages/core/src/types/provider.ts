@@ -19,6 +19,11 @@ export type ProviderEvent =
 export type ProviderPromptFrame = ActorPromptFrame | BackendPromptFrame;
 
 export interface ProviderAdapter {
+  /** Trusted adapter-owned prompt prefix absent from the core frame, including
+   *  externally injected picture allowances. Read once per backend iteration,
+   *  before trimming or calling the service. Must be a nonnegative safe integer;
+   *  this is working-set bookkeeping, never provider-reported billable usage. */
+  estimateExtraPromptTokens?(): number;
   streamChat(
     frame: ProviderPromptFrame,
     signal: AbortSignal,

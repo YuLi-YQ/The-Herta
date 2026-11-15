@@ -2010,6 +2010,12 @@ export class SessionImpl implements Session {
 
   async close(): Promise<void> {
     this.goalClosed = true;
+    // R184: cancel attachment reads/writes before waiting for a turn to settle. Durable
+    // completed pictures survive suspend; only unfinished calls are invalidated.
+    const stagedSuspension = this.attachments.suspendStaged();
+    // Observe a failure immediately even while interrupt/turn settlement is pending;
+    // the original promise still propagates it at the existing close boundary below.
+    void stagedSuspension.catch(() => undefined);
     const workspaceInFlight = this.workspaceOperations.close();
     // The repository watcher first: nothing below should be able to start
     // a probe against a session that is going away.
@@ -2047,7 +2053,7 @@ export class SessionImpl implements Session {
     // legacy sessions retain transient staging. suspend never removes a copy
     // owned by a durable pending manifest or an already committed record.
     // Clear/unstage remain explicit abandonment operations.
-    await this.attachments.suspendStaged();
+    await stagedSuspension;
 
     // Give the turn loop one event-loop tick to observe the AbortSignal and
     // emit turn.failed before we close the projector (which would close all
@@ -2243,6 +2249,7 @@ export class SessionImpl implements Session {
           b.digest.unreadable !== "removed",
       ),
       backendProvider: {
+        estimateExtraPromptTokens: () => backendProvider.estimateExtraPromptTokens ? backendProvider.estimateExtraPromptTokens() : 0,
         streamChat(frame, signal) {
           const currentPlan = planStore.read();
           const locked =

@@ -105,6 +105,9 @@ export class SessionAttachments {
   private moving = false;
   /** Staging calls the composer may still cancel, by the card's job id (R118). */
   private readonly stagingJobs = new Map<string, AbortController>();
+  /** Every active call, including old callers without a job and duplicate job ids. */
+  private readonly stagingControllers = new Set<AbortController>();
+  private stagingClosed = false;
 
   /** For setWorkspace/resetWorkspace: refused while copies are being written. */
   beginWorkspaceMove(): boolean {
@@ -164,6 +167,11 @@ export class SessionAttachments {
       return { ok: false, reason: "turn_in_progress" };
     }
     if (inputs.length === 0) return { ok: false, reason: "no_files" };
+    if (this.stagingClosed) {
+      return { ok: true, staged: [], rejected: inputs.map(input => ({
+        name: input.name ?? (input.path !== undefined ? basename(input.path) : ""), reason: "cancelled",
+      })) };
+    }
     // The per-MESSAGE picture cap (owner 2026-08-27): what is already staged
     // plus this batch. Tighter than the per-action attachment cap, so it is
     // the only ceiling staging can hit.
@@ -176,11 +184,9 @@ export class SessionAttachments {
     const job = opts?.job;
     // A job id already running is a renderer bug; the later call simply
     // cannot be cancelled by it rather than taking over the first one's.
-    const controller =
-      job !== undefined && !this.stagingJobs.has(job)
-        ? new AbortController()
-        : undefined;
-    if (job !== undefined && controller !== undefined)
+    const controller = new AbortController();
+    this.stagingControllers.add(controller);
+    if (job !== undefined && !this.stagingJobs.has(job))
       this.stagingJobs.set(job, controller);
     this.copying += 1;
     try {
@@ -191,7 +197,7 @@ export class SessionAttachments {
           rejected.push({ name: "", reason: "read_error" });
           continue;
         }
-        if (controller?.signal.aborted === true) {
+        if (controller.signal.aborted) {
           rejected.push({ name: displayName, reason: "cancelled" });
           continue;
         }
@@ -201,13 +207,14 @@ export class SessionAttachments {
             ? { bytes: Buffer.from(input.bytes) }
             : {}),
           displayName,
-          ...(controller !== undefined ? { signal: controller.signal } : {}),
+          signal: controller.signal,
         });
         if (result.ok) staged.push(result.image);
         else rejected.push({ name: displayName, reason: result.reason });
       }
     } finally {
       this.copying -= 1;
+      this.stagingControllers.delete(controller);
       if (job !== undefined && this.stagingJobs.get(job) === controller)
         this.stagingJobs.delete(job);
     }
@@ -236,7 +243,14 @@ export class SessionAttachments {
     return this.staged.list();
   }
   get stagedImageError(): string | null { return this.staged.recoveryError; }
-  suspendStaged(): Promise<void> { return this.staged.suspend(); }
+  /** Stop source I/O before closing; already durable pending pictures remain recoverable. */
+  suspendStaged(): Promise<void> {
+    this.stagingClosed = true;
+    for (const controller of this.stagingControllers) controller.abort();
+    // Calling suspend invalidates the store generation before its first await, so a copy
+    // that wins an OS abort race cannot be adopted by the task being closed.
+    return this.staged.suspend();
+  }
 
   /** Set an unreadable pending-picture manifest aside, on the user's say-so
    *  (R98). Idle-only like staging: the next message is what it unblocks. */

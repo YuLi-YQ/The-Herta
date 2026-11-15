@@ -3,7 +3,9 @@ import type { Message } from "../types/transcript.js";
 import {
   DEFAULT_BACKEND_PROMPT_BUDGET,
   estimateFrameBaseTokens,
+  estimateImagePromptTokens,
   estimateMessagesTokens,
+  IMAGE_PROMPT_TOKEN_ALLOWANCE,
   fitMessagesToBudget,
 } from "./context-budget.js";
 
@@ -49,6 +51,65 @@ describe("estimate memoization (2026-09-03)", () => {
 });
 
 const ts = "2026-07-22T00:00:00.000Z";
+
+describe("picture working-set estimates (R184)", () => {
+  function pictureTool(count: number, path = "diagram.png"): Message {
+    return { role: "tool", toolCallId: "pictures", ts, result: {
+      ok: true, summary: "pictures", data: { paths: [path] },
+      images: Array.from({ length: count }, () => ({ path, dataUri: "data:image/png;base64,AA==" })),
+    } };
+  }
+
+  it("reserves every actual picture, independent of binary size, and counts the synthetic path label", () => {
+    const textOnly = pictureTool(0), one = pictureTool(1), two = pictureTool(2);
+    if (one.role !== "tool") throw new Error("wrong fixture");
+    const unreadable = { ...one, result: { ...one.result, images: [{ path: "diagram.png", get dataUri(): string { throw new Error("binary data must not be tokenized"); } }] } };
+    expect(estimateMessagesTokens([unreadable])).toBe(estimateMessagesTokens([one]));
+    expect(estimateMessagesTokens([one]) - estimateMessagesTokens([textOnly])).toBeGreaterThan(IMAGE_PROMPT_TOKEN_ALLOWANCE);
+    expect(estimateMessagesTokens([two]) - estimateMessagesTokens([one])).toBeGreaterThanOrEqual(IMAGE_PROMPT_TOKEN_ALLOWANCE);
+    const longPath = pictureTool(1, "nested/" + "图".repeat(3000) + ".png");
+    expect(estimateMessagesTokens([longPath])).toBeGreaterThan(estimateMessagesTokens([one]) + 1000);
+    expect(estimateImagePromptTokens(0)).toBe(0);
+    expect(estimateImagePromptTokens(20)).toBe(20 * IMAGE_PROMPT_TOKEN_ALLOWANCE);
+    for (const count of [-1, NaN, Infinity, 0.5, Number.MAX_SAFE_INTEGER]) expect(() => estimateImagePromptTokens(count)).toThrow(RangeError);
+  });
+
+  it("retains the per-object cache contract; a replaced message with new images is charged afresh", () => {
+    const message = pictureTool(1);
+    if (message.role !== "tool") throw new Error("wrong fixture");
+    const first = estimateMessagesTokens([message]);
+    const images = [...message.result.images!, { path: "other.png", dataUri: "data:image/png;base64,AQ==" }];
+    message.result.images = images;
+    expect(estimateMessagesTokens([message])).toBe(first);
+    expect(estimateMessagesTokens([{ ...message, result: { ...message.result } }])).toBeGreaterThan(first + IMAGE_PROMPT_TOKEN_ALLOWANCE);
+  });
+
+  it("clears old picture payloads to fit without mutating the durable images or splitting tool pairs", () => {
+    const old = pictureTool(2);
+    const messages = [assistant("look", ["pictures"]), old, assistant("latest", ["recent"]), tool("recent", "done")];
+    const fit = fitMessagesToBudget({ messages, baseTokens: 0, budget: { budgetTokens: 1000, keepRecentToolPayloads: 1 }, lang: "en" });
+    expect(fit.overBudget).toBe(false);
+    expect(fit.clearedPayloads).toBe(1);
+    expect(fit.droppedGroups).toBe(0);
+    const cleared = fit.messages[1];
+    if (cleared?.role !== "tool" || old.role !== "tool") throw new Error("wrong fixture");
+    expect(cleared.result.images).toBeUndefined();
+    expect(old.result.images).toHaveLength(2);
+    expect(fit.messages[0]).toBe(messages[0]);
+    expect(fit.messages[2]).toBe(messages[2]);
+    expect(fit.messages[3]).toBe(messages[3]);
+  });
+
+  it("fails honestly when the newest picture cannot fit, retaining its bytes and assistant/tool pairing", () => {
+    const newest = pictureTool(1);
+    const messages = [assistant("look", ["pictures"]), newest];
+    const fit = fitMessagesToBudget({ messages, baseTokens: 0, budget: { budgetTokens: 1000, keepRecentToolPayloads: 1 }, lang: "en" });
+    expect(fit.overBudget).toBe(true);
+    expect(fit.clearedPayloads).toBe(0);
+    expect(fit.messages).toEqual(messages);
+    expect(fit.messages[1]).toBe(newest);
+  });
+});
 
 function assistant(text: string, calls: string[] = []): Message {
   return {

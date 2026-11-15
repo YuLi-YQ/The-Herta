@@ -125,7 +125,7 @@ powershell.exe -NoProfile -ExecutionPolicy Bypass -File .\scripts\pnpm.ps1 dist:
 
 - 当前发行目标为 Windows x64；服务商与模型能力不同，缺少的用量或缓存字段显示占位。
 - 语音仍可能出现多音字、变调和语气问题；现有修正按词组维护，尚无通用韵律保证。
-- 部分同步文件解码不能立即取消；图片 token 尚未计入工作台上下文估算。
+- 部分同步文件解码仍不能立即取消；图片按固定额度计入执行器工作集预算，属于粗略估算，不代表服务商实际用量。
 - 远程插件市场、任意界面注入和无人确认修改应用核心未开放。
 
 可在应用内用 `/feedback` 整理问题，检查后保存，再自行提交到 [Issues](https://github.com/YuLi-YQ/The-Herta/issues)。请附 Release 批次、Windows 版本、模型与最短复现步骤，并去除密钥和私人内容。

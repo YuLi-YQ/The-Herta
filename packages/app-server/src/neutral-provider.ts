@@ -3,6 +3,7 @@ import type {
   ProviderEvent,
   ProviderPromptFrame,
 } from "@herta/core";
+import { estimateImagePromptTokens, estimatePromptTokens } from "@herta/core";
 import {
   createProtocolAdapter,
   type ModelRequest,
@@ -25,7 +26,7 @@ export type TurnResolution = Awaited<
 /** The real brief/user history is carried by backendSystem. Keep this anchor
  * identical on every sampling step so message ownership/fingerprints remain
  * stable and protocols requiring a first user message can consume the frame. */
-const EXECUTION_USER_ANCHOR: NeutralMessage = Object.freeze({
+const EXECUTION_USER_ANCHOR: Extract<NeutralMessage, { role: "user" }> = Object.freeze({
   role: "user",
   text: "Execute the current user task described in the system execution contract and quoted user history. Continue from the recorded tool results; do not repeat completed side effects.",
 });
@@ -72,6 +73,20 @@ export class NeutralBackendProvider implements ProviderAdapter {
     private readonly adapterFactory = createProtocolAdapter,
     private readonly usageLogPath?: string,
   ) {}
+  /** F02 adds pictures AFTER core builds its transcript. Reserve their actual frozen prefix
+   * before core fits the request; never tokenize base64 or mistake this for provider billing. */
+  estimateExtraPromptTokens(): number {
+    const pictures = this.turn && this.pictures?.turnId === this.turn.snapshot.turnId ? this.pictures : null;
+    if (!pictures) return 0;
+    const count = pictures.messages.reduce((n, message) => n + (message.role === "user" ? message.images?.length ?? 0 : 0), 0);
+    // Preserve text-only calls' existing estimates, including unsupported-picture notices.
+    if (count === 0) return 0;
+    let tokens = estimateImagePromptTokens(count) + estimatePromptTokens(EXECUTION_USER_ANCHOR.text) + 4;
+    for (const message of pictures.messages) {
+      if (message.role === "user") tokens += estimatePromptTokens(message.text) + 4;
+    }
+    return tokens;
+  }
   async *streamChat(
     frame: ProviderPromptFrame,
     signal: AbortSignal,
