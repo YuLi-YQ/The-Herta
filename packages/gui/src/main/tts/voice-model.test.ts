@@ -4,7 +4,10 @@ import {
   mkdirSync,
   mkdtempSync,
   readdirSync,
+  readFileSync,
+  renameSync,
   rmSync,
+  symlinkSync,
   writeFileSync,
 } from "node:fs";
 import { tmpdir } from "node:os";
@@ -14,6 +17,7 @@ import { packTarGz } from "../../../scripts/tar-pack.mjs";
 import {
   createVoiceModelService,
   downloadVoiceModel,
+  importVoiceModel,
   type FetchLike,
   VoiceModelError,
   type VoiceModelState,
@@ -36,9 +40,11 @@ const sha = (b: Uint8Array): string =>
 
 /** A complete bundle (every file the runtime opens) as a manifest-bearing
  *  archive, plus the pins a real build would carry. */
-function makeArchive(opts: { release?: string; corruptFile?: boolean } = {}) {
+function makeArchive(
+  opts: { release?: string; corruptFile?: boolean; salt?: number } = {},
+) {
   const files: Record<string, Buffer> = {
-    "model.int8-81mb.onnx": Buffer.alloc(4000, 3),
+    "model.int8-81mb.onnx": Buffer.alloc(4000, opts.salt ?? 3),
     "voices.bin": Buffer.alloc(900, 5),
     "frontend/tokens.txt": Buffer.from("a 0\n"),
     "frontend/lexicon-us-en.txt": Buffer.from("x\n"),
@@ -345,7 +351,7 @@ describe("createVoiceModelService", () => {
     svc.cancel();
     const end = await p;
     expect(end.phase).toBe("absent");
-    expect(end.error).toBeUndefined();
+    expect(end.error).toBe("cancelled");
     expect(changes[changes.length - 1]?.phase).toBe("absent");
   });
 
@@ -399,5 +405,337 @@ describe("createVoiceModelService — leftovers are swept at start (ADR 0061 §4
     expect(existsSync(p.installing)).toBe(false);
     expect(existsSync(p.download)).toBe(false);
     expect(existsSync(join(p.final, "keep"))).toBe(true);
+  });
+});
+
+describe("R183 local archive and recoverable replacement", () => {
+  const base = (
+    root: string,
+    archive: ReturnType<typeof makeArchive>["archive"],
+  ) => ({
+    root,
+    bundleId: BUNDLE_ID,
+    archive,
+    signal: new AbortController().signal,
+    onProgress: () => undefined,
+  });
+  async function installed(root: string) {
+    const first = makeArchive();
+    await downloadVoiceModel({
+      ...base(root, first.archive),
+      fetch: fetchOf(first.gz),
+    });
+    return voiceModelPaths(root, BUNDLE_ID);
+  }
+  function localArchive(gz: Buffer): string {
+    const path = join(tmp(), "selected.tar.gz");
+    writeFileSync(path, gz);
+    return path;
+  }
+  it("imports the exact local archive without fetching or modifying the selected file", async () => {
+    const root = tmp(),
+      good = makeArchive(),
+      path = localArchive(good.gz),
+      progress: number[] = [];
+    const result = await importVoiceModel({
+      ...base(root, good.archive),
+      path,
+      onProgress: (received) => progress.push(received),
+    });
+    expect(result.files).toBe(10);
+    expect(readFileSync(path)).toEqual(good.gz);
+    expect(
+      readFileSync(
+        join(voiceModelPaths(root, BUNDLE_ID).final, "model.int8-81mb.onnx"),
+      )[0],
+    ).toBe(3);
+    expect(progress.at(-1)).toBe(good.archive.bytes);
+  });
+  it("rejects wrong local size and same-size wrong hash without replacing an existing model", async () => {
+    const root = tmp(),
+      p = await installed(root),
+      good = makeArchive();
+    await expect(
+      importVoiceModel({
+        ...base(root, good.archive),
+        path: localArchive(Buffer.alloc(1)),
+      }),
+    ).rejects.toMatchObject({ reason: "size" });
+    await expect(
+      importVoiceModel({
+        ...base(root, good.archive),
+        path: localArchive(Buffer.alloc(good.archive.bytes)),
+      }),
+    ).rejects.toMatchObject({ reason: "hash" });
+    expect(readFileSync(join(p.final, "model.int8-81mb.onnx"))[0]).toBe(3);
+    expect(existsSync(p.previous)).toBe(false);
+  });
+  it("checks a late cancel after validation and worker release, keeping the old model", async () => {
+    const root = tmp(),
+      p = await installed(root),
+      next = makeArchive({ salt: 9 }),
+      ac = new AbortController();
+    let released = 0;
+    await expect(
+      importVoiceModel({
+        ...base(root, next.archive),
+        path: localArchive(next.gz),
+        signal: ac.signal,
+        beforeReplace: () => {
+          released++;
+          ac.abort();
+        },
+      }),
+    ).rejects.toMatchObject({ reason: "cancelled" });
+    expect(released).toBe(1);
+    expect(readFileSync(join(p.final, "model.int8-81mb.onnx"))[0]).toBe(3);
+    expect(existsSync(p.installing)).toBe(false);
+    expect(existsSync(p.previous)).toBe(false);
+  });
+  it("keeps a valid old model and exposes the import failure independently", async () => {
+    const root = tmp();
+    await installed(root);
+    const good = makeArchive();
+    const svc = createVoiceModelService({
+      root,
+      bundleId: BUNDLE_ID,
+      archive: good.archive,
+      fetch: fetchOf(good.gz),
+      onChange: () => undefined,
+      log: () => undefined,
+    });
+    const end = await svc.importArchive(
+      localArchive(Buffer.alloc(good.archive.bytes)),
+    );
+    expect(end).toMatchObject({
+      phase: "ready",
+      installed: true,
+      error: "hash",
+    });
+    expect(end.operation).toBeUndefined();
+  });
+  it("exposes cancelled replacement while keeping the old model and refreshing its engine", async () => {
+    const root = tmp();
+    await installed(root);
+    const next = makeArchive({ salt: 9 });
+    let release!: () => void,
+      entered!: () => void,
+      refreshed = 0;
+    const gate = new Promise<void>((resolve) => {
+      release = resolve;
+    });
+    const reached = new Promise<void>((resolve) => {
+      entered = resolve;
+    });
+    const svc = createVoiceModelService({
+      root,
+      bundleId: BUNDLE_ID,
+      archive: next.archive,
+      fetch: fetchOf(next.gz),
+      beforeRemove: () => {
+        entered();
+        return gate;
+      },
+      afterChange: () => {
+        refreshed++;
+      },
+      onChange: () => undefined,
+      log: () => undefined,
+    });
+    const pending = svc.importArchive(localArchive(next.gz));
+    await reached;
+    svc.cancel();
+    release();
+    expect(await pending).toMatchObject({
+      phase: "ready",
+      installed: true,
+      error: "cancelled",
+    });
+    expect(refreshed).toBe(1);
+    expect(
+      readFileSync(
+        join(voiceModelPaths(root, BUNDLE_ID).final, "model.int8-81mb.onnx"),
+      )[0],
+    ).toBe(3);
+  });
+  it("recovers a crash between the two commit renames before sweeping the candidate", async () => {
+    const root = tmp(),
+      p = await installed(root),
+      good = makeArchive();
+    renameSync(p.final, p.previous);
+    mkdirSync(p.installing);
+    writeFileSync(join(p.installing, "partial"), "next");
+    const svc = createVoiceModelService({
+      root,
+      bundleId: BUNDLE_ID,
+      archive: good.archive,
+      fetch: fetchOf(good.gz),
+      onChange: () => undefined,
+      log: () => undefined,
+    });
+    await svc.sweep();
+    expect(await svc.state()).toMatchObject({
+      phase: "ready",
+      installed: true,
+    });
+    expect(readFileSync(join(p.final, "model.int8-81mb.onnx"))[0]).toBe(3);
+    expect(existsSync(p.previous)).toBe(false);
+    expect(existsSync(p.installing)).toBe(false);
+  });
+  it("restores the rollback copy when a post-crash final directory is incomplete", async () => {
+    const root = tmp(),
+      p = await installed(root),
+      good = makeArchive();
+    renameSync(p.final, p.previous);
+    mkdirSync(p.final);
+    writeFileSync(join(p.final, "partial"), "bad");
+    const svc = createVoiceModelService({
+      root,
+      bundleId: BUNDLE_ID,
+      archive: good.archive,
+      fetch: fetchOf(good.gz),
+      onChange: () => undefined,
+      log: () => undefined,
+    });
+    await svc.sweep();
+    expect((await svc.state()).phase).toBe("ready");
+    expect(existsSync(join(p.final, "partial"))).toBe(false);
+    expect(existsSync(p.previous)).toBe(false);
+  });
+  it("releases a worker before startup recovery and notifies the engine after restoring final", async () => {
+    const root = tmp(),
+      p = await installed(root),
+      good = makeArchive(),
+      calls: string[] = [];
+    renameSync(p.final, p.previous);
+    const svc = createVoiceModelService({
+      root,
+      bundleId: BUNDLE_ID,
+      archive: good.archive,
+      fetch: fetchOf(good.gz),
+      beforeRemove: () => {
+        expect(existsSync(p.final)).toBe(false);
+        expect(existsSync(p.previous)).toBe(true);
+        calls.push("released");
+      },
+      afterChange: () => {
+        expect(existsSync(p.final)).toBe(true);
+        calls.push("refreshed");
+      },
+      onChange: () => undefined,
+      log: () => undefined,
+    });
+    await svc.sweep();
+    expect((await svc.state()).installed).toBe(true);
+    expect(calls).toEqual(["released", "refreshed"]);
+  });
+  it("does not interrupt a healthy engine when startup only discards stale staging data", async () => {
+    const root = tmp(),
+      p = await installed(root),
+      good = makeArchive();
+    let interruptions = 0;
+    mkdirSync(p.installing);
+    writeFileSync(join(p.installing, "partial"), "partial");
+    const svc = createVoiceModelService({
+      root,
+      bundleId: BUNDLE_ID,
+      archive: good.archive,
+      fetch: fetchOf(good.gz),
+      beforeRecover: () => {
+        interruptions++;
+      },
+      afterChange: () => {
+        interruptions++;
+      },
+      onChange: () => undefined,
+      log: () => undefined,
+    });
+    await svc.sweep();
+    expect((await svc.state()).installed).toBe(true);
+    expect(interruptions).toBe(0);
+    expect(existsSync(p.installing)).toBe(false);
+  });
+  it("finishes an already committed remove on startup", async () => {
+    const root = tmp(),
+      p = await installed(root),
+      good = makeArchive();
+    renameSync(p.final, p.removing);
+    const svc = createVoiceModelService({
+      root,
+      bundleId: BUNDLE_ID,
+      archive: good.archive,
+      fetch: fetchOf(good.gz),
+      onChange: () => undefined,
+      log: () => undefined,
+    });
+    await svc.sweep();
+    expect((await svc.state()).phase).toBe("absent");
+    expect(existsSync(p.removing)).toBe(false);
+  });
+  it("refuses a junction as the model root without touching its target", async () => {
+    const container = tmp(),
+      outside = tmp(),
+      root = join(container, "linked"),
+      good = makeArchive();
+    writeFileSync(join(outside, "keep.txt"), "keep");
+    symlinkSync(outside, root, "junction");
+    const svc = createVoiceModelService({
+      root,
+      bundleId: BUNDLE_ID,
+      archive: good.archive,
+      fetch: fetchOf(good.gz),
+      onChange: () => undefined,
+      log: () => undefined,
+    });
+    expect(await svc.download()).toMatchObject({
+      phase: "failed",
+      error: "disk",
+      installed: false,
+    });
+    expect(readdirSync(outside)).toEqual(["keep.txt"]);
+  });
+  it("refuses an imported file reached through a directory junction", async () => {
+    const container = tmp(),
+      source = tmp(),
+      root = tmp(),
+      good = makeArchive();
+    writeFileSync(join(source, "voice.tar.gz"), good.gz);
+    symlinkSync(source, join(container, "linked"), "junction");
+    await expect(
+      importVoiceModel({
+        ...base(root, good.archive),
+        path: join(container, "linked", "voice.tar.gz"),
+      }),
+    ).rejects.toMatchObject({ reason: "disk" });
+    expect(readFileSync(join(source, "voice.tar.gz"))).toEqual(good.gz);
+    expect(readdirSync(root)).toEqual([]);
+  });
+  it("reserves removal across its asynchronous worker release so a new download cannot race", async () => {
+    const root = tmp();
+    await installed(root);
+    const good = makeArchive();
+    let fetched = 0,
+      release!: () => void;
+    const gate = new Promise<void>((resolve) => {
+      release = resolve;
+    });
+    const svc = createVoiceModelService({
+      root,
+      bundleId: BUNDLE_ID,
+      archive: good.archive,
+      fetch: async (...args) => {
+        fetched++;
+        return fetchOf(good.gz)(...args);
+      },
+      beforeRemove: () => gate,
+      onChange: () => undefined,
+      log: () => undefined,
+    });
+    const removing = svc.remove(),
+      joined = svc.download();
+    expect(joined).toBe(removing);
+    release();
+    expect((await joined).phase).toBe("absent");
+    expect(fetched).toBe(0);
   });
 });

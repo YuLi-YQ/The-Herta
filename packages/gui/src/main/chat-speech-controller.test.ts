@@ -1,7 +1,7 @@
 import { afterEach, expect, it, vi } from "vitest";
 import type { SynthesizedAudio } from "@herta/app-server";
 import type { HertaChatSnapshot } from "../shared/herta-chat.js";
-import { CHAT_SPEECH_LIMITS, DEFAULT_CHAT_SPEECH_SETTINGS, type ChatSpeechEvent, type ChatSpeechSettingsRecord } from "../shared/chat-speech.js";
+import { CHAT_SPEECH_LIMITS, DEFAULT_CHAT_SPEECH_SETTINGS, type ChatSpeechEvent, type ChatSpeechSettingsRecord, type ChatSpeechVoice } from "../shared/chat-speech.js";
 import { createChatSpeechController, type ChatSpeechSynthesisInput } from "./chat-speech-controller.js";
 
 const tick = () => new Promise<void>(resolve => setImmediate(resolve));
@@ -297,16 +297,16 @@ it("R172 live is a chat-only flag and loading the voice ahead respects the switc
 });
 
 /** R180: a controller over a changeable voice list; the saved voice is `saved`. */
-function voiceFixture(saved: string, list: { id: string; label: string; available?: boolean }[]) {
+function voiceFixture(saved: string, list: ChatSpeechVoice[]) {
   const source = { activeId: "chat-a", revision: 1, messages: [{ id: "reply-a", role: "assistant" as const, status: "complete" as const, text: "你好。" }] };
   let record: ChatSpeechSettingsRecord = { revision: 2, value: { enabled: true, voiceId: saved, rate: 1.2, volume: 0.8, effect: "none" } };
-  const requests: ChatSpeechSynthesisInput[] = [], warm = vi.fn();
+  const requests: ChatSpeechSynthesisInput[] = [], events: ChatSpeechEvent[] = [], warm = vi.fn();
   const writeSettings = vi.fn(async (expected: number, value: ChatSpeechSettingsRecord["value"]) => { record = { revision: expected + 1, value }; return record; });
   const controller = createChatSpeechController({ readSource: () => source, readSettings: () => record, writeSettings, voices: () => list,
-    engine: { availability: () => ({ available: true }), synthesize: async request => { requests.push(request); return audio(); }, cancel: vi.fn(), warm }, emit: () => {} });
+    engine: { availability: () => ({ available: true }), synthesize: async request => { requests.push(request); return audio(); }, cancel: vi.fn(), warm }, emit: event => events.push(event) });
   controllers.push(controller);
   const speak = async (jobId: string) => { const reply = await controller.request({ type: "speak", chatId: "chat-a", messageId: "reply-a", revision: 1, jobId }); await tick(); await tick(); return reply; };
-  return { controller, list, requests, warm, writeSettings, speak };
+  return { controller, list, requests, events, warm, writeSettings, speak };
 }
 it("R180 reads with another voice while the saved one has no model, and with the saved one again once it does", async () => {
   const herta = { id: "herta-e72", label: "黑塔", available: false as boolean | undefined }, f = voiceFixture("herta-e72", [herta, { id: "generic-zh", label: "通用" }]);
@@ -339,4 +339,40 @@ it("R180 saving keeps a listed voice whose model is absent and still rejects an 
   expect(f.writeSettings).toHaveBeenLastCalledWith(2, value);
   expect(await f.controller.request({ type: "settings", expectedRevision: 3, value: { ...value, voiceId: "zf_001" } })).toMatchObject({ ok: false, code: "invalid" });
   expect(f.writeSettings).toHaveBeenCalledOnce();
+});
+
+it("R183 modelsChanged publishes installed-versus-unavailable state without starting or rewriting speech", async () => {
+  const f = voiceFixture("herta-e72", [{ id: "herta-e72", label: "黑塔", installed: true, available: false }, { id: "generic-zh", label: "通用" }]);
+  await f.controller.request({ type: "state" }); f.events.length = 0;
+  f.controller.modelsChanged();
+  expect(f.events).toEqual([expect.objectContaining({ type: "state", snapshot: expect.objectContaining({
+    settings: expect.objectContaining({ voiceId: "herta-e72" }), fallbackVoiceId: "generic-zh",
+    voices: [{ id: "herta-e72", label: "黑塔", installed: true, available: false }, { id: "generic-zh", label: "通用" }],
+  }) })]);
+  expect(f.requests).toEqual([]); expect(f.warm).not.toHaveBeenCalled(); expect(f.writeSettings).not.toHaveBeenCalled();
+});
+
+it("R183 model changes stop an in-flight reply and discard its late audio without replay", async () => {
+  const f = fixture(); let finish!: (value: SynthesizedAudio) => void;
+  f.synthesize.mockImplementationOnce(async request => { f.requests.push(request); return await new Promise(resolve => { finish = resolve; }); });
+  await f.speak("old-model"); await tick();
+  f.controller.modelsChanged();
+  expect(f.cancel).toHaveBeenCalledWith("old-model");
+  expect((await f.controller.request({ type: "state" })).snapshot.job).toMatchObject({ status: "stopped" });
+  finish(audio()); await tick();
+  expect(f.events.some(event => event.type === "audio")).toBe(false);
+  expect(await f.speak("old-model")).toMatchObject({ ok: false, code: "stale" });
+  expect(await f.speak("new-model")).toMatchObject({ ok: true }); await tick(); await tick();
+  expect(f.events.filter(event => event.type === "audio")).toEqual([expect.objectContaining({ jobId: "new-model" })]);
+  expect(f.requests.map(request => request.utteranceId)).toEqual(["old-model", "new-model"]);
+});
+
+it("R183 model changes invalidate a pending start before settings return", async () => {
+  const f = fixture(); let finish!: (value: ChatSpeechSettingsRecord) => void;
+  f.readSettings.mockImplementationOnce(() => new Promise(resolve => { finish = resolve; }));
+  const pending = f.speak("pending-model");
+  f.controller.modelsChanged();
+  finish({ revision: 2, value: { enabled: true, voiceId: "voice-a", rate: 1.2, volume: 0.8, effect: "none" } });
+  expect(await pending).toMatchObject({ ok: false, code: "stale" }); await tick();
+  expect(f.synthesize).not.toHaveBeenCalled(); expect(f.warm).not.toHaveBeenCalled();
 });

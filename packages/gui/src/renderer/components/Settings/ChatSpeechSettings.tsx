@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { CHAT_SPEECH_EFFECTS, DEFAULT_CHAT_SPEECH_SETTINGS, type ChatSpeechSettings as Preferences } from "../../../shared/chat-speech.js";
 import { useChatSpeech } from "../../voice/useChatSpeech.js";
+import { ChatVoiceModelSettings } from "./ChatVoiceModelSettings.js";
 import type { ProviderEditorControl } from "./ProviderSettings.js";
 import { SettingRow } from "./SettingRow.js";
 import { Toggle } from "./Toggle.js";
@@ -54,7 +55,7 @@ export function ChatSpeechSettings({ active = true, onControl }: {
   // R180: the saved voice's model is not here, so another voice reads; the saved choice stays.
   const standIn = snapshot?.settings.enabled ? voices.find(voice => voice.id === snapshot.fallbackVoiceId) : undefined;
   const savedVoice = voices.find(voice => voice.id === snapshot?.settings.voiceId);
-  const standInNote = standIn ? `${savedVoice ? `“${savedVoice.label}”音色尚未安装` : "已保存的音色不可用"}，暂时用“${standIn.label}”朗读；已保存的选择不变。` : "";
+  const standInNote = standIn ? `${savedVoice ? `“${savedVoice.label}”音色${savedVoice.installed === true ? "暂不可用" : "尚未安装"}` : "已保存的音色不可用"}，暂时用“${standIn.label}”朗读；已保存的选择不变。` : "";
   const disabled = !base || saving || !client.supported;
   const canPreview = !!snapshot?.settings.enabled && snapshot.settings.volume > 0 && snapshot.availability.available && !snapshot.settingsError && !dirty && !saving;
   return (
@@ -71,9 +72,10 @@ export function ChatSpeechSettings({ active = true, onControl }: {
         <select id="chat-speech-voice" value={knownVoice ? draft.voiceId : ""} disabled={disabled || !voices.length}
           onChange={event => edit({ voiceId: event.target.value })}>
           <option value="" disabled>{voices.length ? "选择音色" : "暂无可用音色"}</option>
-          {voices.map(voice => <option key={voice.id} value={voice.id} disabled={voice.available === false}>{voice.label}{voice.language ? ` · ${voice.language}` : ""}{voice.available === false ? "（未安装）" : ""}</option>)}
+          {voices.map(voice => <option key={voice.id} value={voice.id} disabled={voice.available === false}>{voice.label}{voice.language ? ` · ${voice.language}` : ""}{voice.available === false ? voice.installed === true ? "（不可用）" : "（未安装）" : ""}</option>)}
         </select>} />
       {standInNote && <p className="settings-note" role="status">{standInNote}</p>}
+      <ChatVoiceModelSettings />
       <SettingRow title="音效" controlId="chat-speech-effect" control={
         <select id="chat-speech-effect" value={draft.effect} disabled={disabled}
           onChange={event => edit({ effect: CHAT_SPEECH_EFFECTS.find(effect => effect.id === event.target.value)?.id ?? "none" })}>

@@ -9,9 +9,10 @@ import { createPlanCommands } from "./plan-commands.js";
 import { createCompactCommands } from "./compact-commands.js";
 import { createHertaChat } from "./herta-chat.js";
 import { createChatSpeechController } from "./chat-speech-controller.js";
+import { createChatVoiceModelController } from "./chat-voice-model-controller.js";
 import { createChatSpeechSettingsStore } from "./chat-speech-settings.js";
 import { workbenchSpeechSource } from "./workbench-speech-source.js";
-import { CHAT_LEXICON_OVERRIDES, chatVoicePackSources, createLocalChatSpeechEngine } from "./tts/chat-local-engine.js";
+import { CHAT_LEXICON_OVERRIDES, chatVoicePackInstalled, chatVoicePackSources, createLocalChatSpeechEngine } from "./tts/chat-local-engine.js";
 import { createChatFileReader } from "./chat-file-import.js";
 import { prepareAttachedImage } from "./prepare-image.js";
 import { createChatFileSaver } from "./chat-file-export.js";
@@ -142,10 +143,7 @@ import {
   TTS_ARCHIVE_URL_ENV,
   TTS_BUNDLE_BYTES,
 } from "./tts/tts-release.js";
-import {
-  createVoiceModelService,
-  type VoiceModelService,
-} from "./tts/voice-model.js";
+import type { VoiceModelService } from "./tts/voice-model.js";
 import { resolveVoiceRoot } from "./voice-path.js";
 import { createWorkbenchManagement } from "./workbench-management.js";
 import { listWorkspaceFiles } from "./workspace-files.js";
@@ -709,12 +707,13 @@ export function createSessionService(
   const install = installMode();
   // R180: the Herta voice is looked for in the user's own directory first (a copy the user
   // fetched), then beside the application (a personal build); the built-in voice only there.
+  const chatBuiltInRoot = install.installed
+    ? join(install.resourcesPath, "tts")
+    : join(app.getAppPath(), "..", "..", "data", "tts");
   const chatSpeechEngine = createLocalChatSpeechEngine({
     packs: chatVoicePackSources({
       user: voiceModelStoreRoot(app.getPath("userData")),
-      builtIn: install.installed
-        ? join(install.resourcesPath, "tts")
-        : join(app.getAppPath(), "..", "..", "data", "tts"),
+      builtIn: chatBuiltInRoot,
     }),
     lexiconOverrides: install.installed
       ? join(install.resourcesPath, "tts", CHAT_LEXICON_OVERRIDES)
@@ -818,6 +817,34 @@ export function createSessionService(
       key: readMiniMaxPlanKeyPlain() !== null ? "plan" : "api",
     };
   };
+  // R183: model management belongs to chat reading, not the dormant realtime/cloud feature.
+  // Construction is inert; the disk owner is created only when settings asks for its state.
+  const chatVoiceModel = createChatVoiceModelController({
+    root: voiceModelStoreRoot(app.getPath("userData")), bundleId: TTS_BUNDLE_ID,
+    archive: {
+      url: !install.installed && process.env[TTS_ARCHIVE_URL_ENV]
+        ? process.env[TTS_ARCHIVE_URL_ENV]! : TTS_ARCHIVE_URL,
+      sha256: TTS_ARCHIVE_SHA256, bytes: TTS_ARCHIVE_BYTES, unpackedBytes: TTS_BUNDLE_BYTES,
+    },
+    fetch: (url, init) => net.fetch(url, { signal: init.signal }),
+    pickArchive: async () => {
+      const result = await dialog.showOpenDialog(win, { properties: ["openFile"],
+        filters: [{ name: "黑塔音色归档", extensions: ["gz"] }] });
+      return result.canceled ? null : result.filePaths[0] ?? null;
+    },
+    builtInInstalled: () => chatVoicePackInstalled(join(chatBuiltInRoot, TTS_BUNDLE_ID)),
+    runtimeAvailable: () => resolveSherpaEntry({ startDir: app.getAppPath(),
+      isPackaged: install.installed, resourcesPath: install.resourcesPath }) != null,
+    beforeChange: () => {
+      chatSpeech.cancel(); chatSpeechEngine.stopPack(TTS_BUNDLE_ID); synthesizer?.stopWorker();
+      chatSpeech.modelsChanged();
+    },
+    afterChange: () => {
+      chatSpeechEngine.refreshPack(TTS_BUNDLE_ID); synthesizer?.refreshBundle(); chatSpeech.modelsChanged();
+    },
+    emit: snapshot => { if (!wc.isDestroyed()) wc.send(EVT.chatVoiceModel, snapshot); },
+    legacyState: state => { if (PRODUCT_PROFILE.voice && !wc.isDestroyed()) wc.send(EVT.voiceModel, state); },
+  });
   const send: Send = (ch, payload) => {
     if (!wc.isDestroyed()) wc.send(ch, payload);
   };
@@ -986,6 +1013,7 @@ export function createSessionService(
     handle(CMD.updateChatGoal, (_event, id, revision, action) => goals.updateChatGoal(id, revision, action));
     handle("herta-chat:image", (_event, chatId, messageId, index) => hertaChat.readImage(chatId, messageId, index));
     handle(CMD.chatSpeech, (_event, input) => chatSpeech.request(input));
+    handle(CMD.chatVoiceModel, (_event, input) => chatVoiceModel.request(input));
     handle("herta-chat:snapshot", () => { chatSpeech.sourceChanged(); return hertaChat.snapshot(); });
     handle("herta-chat:send", (_event, input) => { chatSpeech.cancel(); void chatSpeech.warm(); return hertaChat.send(input); });
     handle("herta-chat:stop", () => { chatSpeech.cancel(); return hertaChat.stop(); });
@@ -1862,40 +1890,8 @@ export function createSessionService(
           // bundle's manifest lists (~50 ms, ADR 0068 §14).
           probeInBackground: true,
         });
-        {
-          // The model download (ADR 0061). The archive's location is pinned
-          // with its hash; a dev run may point it at a local server for the
-          // lab — NEVER a packaged build (the T1.3 rule the update feed and
-          // the DeepSeek base URL already follow).
-          const override = installMode().installed
-            ? undefined
-            : process.env[TTS_ARCHIVE_URL_ENV];
-          const synth = synthesizer;
-          voiceModel = createVoiceModelService({
-            root: voiceModelStoreRoot(userDataPath),
-            bundleId: TTS_BUNDLE_ID,
-            archive: {
-              url:
-                override !== undefined && override !== ""
-                  ? override
-                  : TTS_ARCHIVE_URL,
-              sha256: TTS_ARCHIVE_SHA256,
-              bytes: TTS_ARCHIVE_BYTES,
-              unpackedBytes: TTS_BUNDLE_BYTES,
-            },
-            // Electron's client: proxy-aware, and the session's certificate
-            // policy applies. The signal aborts the transfer on cancel.
-            fetch: (url, init) => net.fetch(url, { signal: init.signal }),
-            onChange: (state) => send(EVT.voiceModel, state),
-            // The worker holds the bundle's files open; stop it before the
-            // files go (it forks afresh on the next request if a bundle is
-            // still there).
-            beforeRemove: () => synth.stopWorker(),
-            afterChange: () => {
-              synth.refreshBundle();
-            },
-          });
-        }
+        // One owner for both interfaces; this avoids two writers to the same model directory.
+        voiceModel = chatVoiceModel.service();
         // The cloud voice (ADR 0062) beside the local one, both behind one
         // switching synthesizer the app-server sees. The engine and the clone
         // record come from settings; the key from the secure store, per call.
@@ -2055,6 +2051,7 @@ export function createSessionService(
   }
 
   async function dispose(): Promise<void> {
+    chatVoiceModel.dispose();
     chatSpeech.dispose();
     chatSpeechEngine.dispose();
     executablePlugins.dispose();

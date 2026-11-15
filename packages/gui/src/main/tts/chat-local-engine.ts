@@ -32,9 +32,9 @@ export const CHAT_MODEL_ID = TTS_BUNDLE_ID;
 export const CHAT_HERTA_PACK: ChatVoicePack = Object.freeze({ id: CHAT_MODEL_ID, modelFile: TTS_MODEL_FILE, listedWhenMissing: true, voices: CHAT_LOCAL_VOICES });
 /**
  * The freely distributable voice a public build carries (Kokoro v1.1 zh, Apache-2.0). No build
- * stages this pack yet. PROVISIONAL until R182: the user has not picked the speaker (sid 40 is
- * candidate A of the R179 auditions) nor the model file (`model.onnx` is the unquantized graph,
- * the only one measured fast enough). The voice id stays whatever the speaker becomes, so a
+ * stages this pack yet. PROVISIONAL: the user rejected these Kokoro auditions; sid 40 remains
+ * only a layout placeholder, not a selected default. The model file is the unquantized graph;
+ * new model selection and performance work are separate. The voice id stays whatever the speaker becomes, so a
  * saved choice keeps meaning "the built-in voice".
  */
 export const CHAT_GENERIC_PACK: ChatVoicePack = Object.freeze({ id: "kokoro-zh-v1_1", modelFile: "model.onnx", listedWhenMissing: false,
@@ -84,6 +84,11 @@ function contained(root: string, modelFile: string, needsManifest: boolean): boo
     return true;
   } catch { return false; }
 }
+/** Main-only inspection for the same fixed bundle layout the engine admits. Used by model
+ *  management to distinguish an application's copy from the removable user copy. */
+export async function chatVoicePackInstalled(root: string, pack: ChatVoicePack = CHAT_HERTA_PACK, needsManifest = false): Promise<boolean> {
+  return contained(root, pack.modelFile, needsManifest) && await ttsBundleCompleteAsync(root, pack.modelFile);
+}
 /** A plain, non-empty, non-link file, or nothing: a missing fix leaves the bundle's own reading. */
 function overrideFile(path: string | undefined): string[] {
   if (!path || !isAbsolute(path)) return [];
@@ -92,18 +97,20 @@ function overrideFile(path: string | undefined): string[] {
 }
 export function createLocalChatSpeechEngine(options: { packs: readonly ChatVoicePackSource[]; workerPath: string; startDir: string; isPackaged: boolean; resourcesPath: string; lexiconOverrides?: string }) {
   const sherpaPath = resolveSherpaEntry(options), lexiconOverrides = overrideFile(options.lexiconOverrides);
+  let disposed = false;
   // R180: a synthesizer per pack, each with its own worker process; a worker holds one model.
   // Only the pack in use stays loaded: reading with one stops the other's worker (the built-in
   // model alone is some hundred megabytes), so a change of voice pays one model load.
   const units = options.packs.map(({ pack, roots }) => {
     const manifest = new Set(roots.filter(root => root.needsManifest).map(root => root.path));
     const admitted = (root: string) => contained(root, pack.modelFile, manifest.has(root));
-    return { pack, synthesizer: createTtsSynthesizer({ modelRoots: roots.map(root => root.path), modelFile: pack.modelFile, effect: "none", workerPath: options.workerPath,
+    return { pack, paused: false, synthesizer: createTtsSynthesizer({ modelRoots: roots.map(root => root.path), modelFile: pack.modelFile, effect: "none", workerPath: options.workerPath,
       sherpaPath, enabled: () => true, probeInBackground: true, lexiconOverrides,
       bundleComplete: root => admitted(root) && ttsBundleComplete(root, pack.modelFile),
-      bundleCompleteAsync: async root => admitted(root) && await ttsBundleCompleteAsync(root, pack.modelFile) }) };
+      bundleCompleteAsync: root => chatVoicePackInstalled(root, pack, manifest.has(root)) }) };
   });
   type Unit = (typeof units)[number];
+  const available = (unit: Unit) => !disposed && !unit.paused && unit.synthesizer.available();
   const find = (voiceId: string) => {
     for (const unit of units) { const voice = unit.pack.voices.find(item => item.id === voiceId); if (voice) return { unit, voice }; }
     return null;
@@ -116,18 +123,26 @@ export function createLocalChatSpeechEngine(options: { packs: readonly ChatVoice
   // reload time. A unit that fails or times out for any other reason still gets a fresh worker.
   let current: { jobId: string; unit: Unit } | null = null;
   const drop = (jobId: string) => { if (current?.jobId === jobId) { const { unit } = current; current = null; unit.synthesizer.cancel(jobId); } };
+  const stopUnit = (unit: Unit) => {
+    unit.paused = true;
+    if (current?.unit === unit) drop(current.jobId);
+    unit.synthesizer.stopWorker();
+  };
   const engine: ChatSpeechControllerOptions["engine"] = {
     availability: () => {
-      if (units.some(unit => unit.synthesizer.available())) return { available: true };
+      if (units.some(available)) return { available: true };
       const states = units.map(unit => unit.synthesizer.status());
       return { available: false, ...(states.some(state => !state.runtime) ? { message: "当前构建尚未包含本地语音运行组件。" }
         : !states.some(state => state.bundle) ? { message: "本地语音模型尚未准备，文字聊天仍可正常使用。" }
         : states.some(state => state.failed) ? { message: "语音引擎暂时不可用，请重启应用后再试。" } : {}) };
     },
     async synthesize(input, signal) {
-      if (signal.aborted) return null;
+      if (disposed || signal.aborted) return null;
       const found = find(input.voiceId); if (!found) return null;
       const { unit, voice } = found;
+      // Selection belongs to the controller. If that pack changed since selection, drop this
+      // unit rather than replaying the same text with an unsolicited different voice.
+      if (!available(unit)) return null;
       if (current !== null && current.jobId !== input.utteranceId) current.unit.synthesizer.cancel(current.jobId);
       current = { jobId: input.utteranceId, unit };
       only(unit);
@@ -146,17 +161,31 @@ export function createLocalChatSpeechEngine(options: { packs: readonly ChatVoice
     cancel: drop,
     /** Loads the pack of the voice about to read; without one, the first pack that can speak. */
     warm(voiceId) {
-      const unit = (voiceId === undefined ? undefined : find(voiceId)?.unit) ?? units.find(item => item.synthesizer.available());
+      const selected = voiceId === undefined ? undefined : find(voiceId)?.unit;
+      const unit = selected && available(selected) ? selected : units.find(available);
       if (!unit) return;
       only(unit); unit.synthesizer.warm();
     },
     suspend() { current = null; for (const unit of units) unit.synthesizer.stopWorker(); },
   };
   /** Every voice whose model is present, and the fetchable ones that are not (marked unavailable). */
-  const voices = (): ChatSpeechVoice[] => units.flatMap(({ pack, synthesizer }) => {
-    const present = synthesizer.status().bundle;
+  const voices = (): ChatSpeechVoice[] => units.flatMap(unit => {
+    const { pack, synthesizer } = unit, present = synthesizer.status().bundle;
     return present || pack.listedWhenMissing
-      ? pack.voices.map(voice => ({ id: voice.id, label: voice.label, language: voice.language, ...(present ? {} : { available: false }) })) : [];
+      ? pack.voices.map(voice => ({ id: voice.id, label: voice.label, language: voice.language, ...(!present || !available(unit) ? { available: false, installed: present } : {}) })) : [];
   });
-  return { engine, voices, dispose: () => { current = null; for (const unit of units) unit.synthesizer.dispose(); } };
+  return {
+    engine, voices,
+    /** Keep this pack from warming or accepting requests while its owned files are changing. */
+    stopPack(packId: string): void { if (disposed) return; const unit = units.find(item => item.pack.id === packId); if (unit) stopUnit(unit); },
+    /** Re-probe the fixed roots after install/remove; a personal build's copy remains a fallback. */
+    refreshPack(packId: string): boolean {
+      if (disposed) return false;
+      const unit = units.find(item => item.pack.id === packId); if (!unit) return false;
+      stopUnit(unit);
+      try { return unit.synthesizer.refreshBundle(); }
+      finally { unit.paused = false; }
+    },
+    dispose: () => { if (disposed) return; disposed = true; current = null; for (const unit of units) unit.synthesizer.dispose(); },
+  };
 }

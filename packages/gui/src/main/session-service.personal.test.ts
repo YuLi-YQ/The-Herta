@@ -25,6 +25,7 @@ const checks = vi.hoisted(() => ({
   voiceRoot: vi.fn(),
   fetch: vi.fn(),
   ipcHandle: vi.fn(),
+  pickArchive: vi.fn(),
   openPath: vi.fn(),
   recordRefused: vi.fn(),
 }));
@@ -38,7 +39,7 @@ vi.mock("electron", () => ({
     getPreferredSystemLanguages: () => ["zh-CN"],
   },
   ipcMain: { handle: checks.ipcHandle, removeHandler: vi.fn() },
-  dialog: {},
+  dialog: { showOpenDialog: checks.pickArchive },
   shell: { openPath: checks.openPath },
   net: { fetch: checks.fetch },
   Notification: {},
@@ -216,6 +217,48 @@ it("boots the personal session host without constructing voice services or makin
     expect(factory).not.toHaveBeenCalled();
   }
   await service.dispose();
+});
+
+it("exposes fixed chat model management without enabling realtime/cloud voice, and admits only the trusted frame", async () => {
+  const { wc, event } = trustedWindow();
+  const disk = { state: vi.fn(async () => ({ phase: "absent", installed: false, receivedBytes: 0, totalBytes: 76255506, unpackedBytes: 115897197 })),
+    download: vi.fn(), importArchive: vi.fn(), remove: vi.fn(), cancel: vi.fn(), sweep: vi.fn(async () => {}) };
+  checks.modelService.mockReturnValueOnce(disk);
+  const service = createSessionService(wc, {} as BrowserWindow);
+  try {
+    const handler = checks.ipcHandle.mock.calls.find(([channel]) => channel === CMD.chatVoiceModel)?.[1];
+    expect(handler).toBeTypeOf("function");
+    for (const foreign of [{}, { sender: wc, senderFrame: { url: event.senderFrame.url } }]) {
+      expect(() => handler(foreign, { type: "download" })).toThrow("此窗口来源无权访问任务操作。");
+    }
+    expect(checks.modelService).not.toHaveBeenCalled();
+    expect(await handler(event, { type: "import", path: "C:/untrusted/file" })).toMatchObject({ ok: false });
+    expect(checks.modelService).not.toHaveBeenCalled();
+    expect(await handler(event, { type: "state" })).toMatchObject({ ok: true, snapshot: { userInstalled: false } });
+    expect(checks.modelService).toHaveBeenCalledTimes(1);
+    expect(checks.modelService.mock.calls[0]?.[0]).toMatchObject({ bundleId: "herta-best-e72", archive: {
+      bytes: 76255506, unpackedBytes: 115897197, sha256: "ce993a6fab911e9a86328facc952120c21de54303652f648e96e9d14ee4f172e",
+    } });
+    expect(disk.download).not.toHaveBeenCalled(); expect(checks.fetch).not.toHaveBeenCalled();
+    expect(checks.cloudVoice).not.toHaveBeenCalled(); expect(checks.voiceTransport).not.toHaveBeenCalled();
+  } finally { await service.dispose(); checks.modelService.mockReset(); }
+});
+
+it("lets only the native selector provide an import path to the fixed model service", async () => {
+  const { wc, event } = trustedWindow();
+  const absent = { phase: "absent", installed: false, receivedBytes: 0, totalBytes: 76255506, unpackedBytes: 115897197 };
+  const disk = { state: vi.fn(async () => absent), importArchive: vi.fn(async () => ({ ...absent, phase: "ready", installed: true })),
+    download: vi.fn(), remove: vi.fn(), cancel: vi.fn(), sweep: vi.fn(async () => {}) };
+  checks.modelService.mockReturnValueOnce(disk);
+  checks.pickArchive.mockResolvedValueOnce({ canceled: false, filePaths: ["C:/unit-selected/pinned.tar.gz"] });
+  const win = {} as BrowserWindow, service = createSessionService(wc, win);
+  try {
+    const handler = checks.ipcHandle.mock.calls.find(([channel]) => channel === CMD.chatVoiceModel)?.[1];
+    expect(await handler(event, { type: "import" })).toMatchObject({ ok: true, snapshot: { source: "user", userInstalled: true } });
+    expect(checks.pickArchive).toHaveBeenCalledWith(win, expect.objectContaining({ properties: ["openFile"] }));
+    expect(disk.importArchive).toHaveBeenCalledExactlyOnceWith("C:/unit-selected/pinned.tar.gz");
+    expect(checks.fetch).not.toHaveBeenCalled();
+  } finally { await service.dispose(); checks.modelService.mockReset(); }
 });
 
 it("refuses OS file opening before any path can reach an executable association", async () => {

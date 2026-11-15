@@ -3,6 +3,8 @@ import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "nod
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, expect, it, vi } from "vitest";
+import type { ChatSpeechEvent } from "../../shared/chat-speech.js";
+import { createChatSpeechController } from "../chat-speech-controller.js";
 import type { TtsSynthesizerOpts } from "./synthesizer.js";
 
 const made: TtsSynthesizerOpts[] = [];
@@ -13,7 +15,7 @@ vi.mock("./synthesizer.js", () => ({
     made.push(opts);
     const own = fakes.get(opts.modelFile ?? ""); if (own) return own;
     return { status: () => ({ runtime: true, bundle: true, failed: false }), available: () => true, synthesize,
-      stopWorker, cancel: cancelUtterance, warm, dispose: vi.fn() };
+      stopWorker, cancel: cancelUtterance, warm, refreshBundle: vi.fn(() => true), dispose: vi.fn() };
   },
 }));
 const stopWorker = vi.fn(), cancelUtterance = vi.fn(), warm = vi.fn();
@@ -23,9 +25,9 @@ function fake(initial: { runtime?: boolean; bundle?: boolean; failed?: boolean; 
   const state = { runtime: true, bundle: true, failed: false, running: false, ...initial };
   return { state, status: () => ({ ...state }), available: () => state.runtime && state.bundle && !state.failed,
     synthesize: vi.fn(async (_request: unknown) => { state.running = true; return { samples: new Int16Array(24), sampleRate: 24000, durationMs: 1 }; }),
-    stopWorker: vi.fn(() => { state.running = false; }), cancel: vi.fn(), warm: vi.fn(() => { state.running = true; }), dispose: vi.fn() };
+    stopWorker: vi.fn(() => { state.running = false; }), cancel: vi.fn(), warm: vi.fn(() => { state.running = true; }), refreshBundle: vi.fn(() => state.bundle), dispose: vi.fn() };
 }
-const { CHAT_GENERIC_PACK, CHAT_HERTA_PACK, CHAT_LEXICON_OVERRIDES, CHAT_LOCAL_VOICES, CHAT_MODEL_ID, chatVoicePackSources, createLocalChatSpeechEngine } = await import("./chat-local-engine.js");
+const { CHAT_GENERIC_PACK, CHAT_HERTA_PACK, CHAT_LEXICON_OVERRIDES, CHAT_LOCAL_VOICES, CHAT_MODEL_ID, chatVoicePackInstalled, chatVoicePackSources, createLocalChatSpeechEngine } = await import("./chat-local-engine.js");
 
 const dirs: string[] = [];
 afterEach(() => { made.length = 0; fakes.clear(); synthesize.mockClear(); stopWorker.mockClear(); cancelUtterance.mockClear(); warm.mockClear(); for (const dir of dirs.splice(0)) rmSync(dir, { recursive: true, force: true }); });
@@ -59,12 +61,15 @@ it("R155 accepts only a complete contained bundle and checks the manifest sizes"
   expect(bundleComplete!(join(root, "bundle"))).toBe(false);
   const full = bundle(join(root, "bundle"));
   expect(bundleComplete!(full)).toBe(true); expect(await bundleCompleteAsync!(full)).toBe(true);
+  expect(await chatVoicePackInstalled(full)).toBe(true);
+  expect(await chatVoicePackInstalled(full, CHAT_HERTA_PACK, true)).toBe(false);
   const manifest = (bytes: number) => JSON.stringify({ schema: 1, release: "herta-best-e72", model: "model.int8-81mb.onnx", runtime_voice: "voices.bin",
     files: [{ path: "voices.bin", bytes, sha256: "0".repeat(64) }] });
   writeFileSync(join(full, "manifest.json"), manifest(1));
   expect(bundleComplete!(full)).toBe(true); expect(await bundleCompleteAsync!(full)).toBe(true);
   writeFileSync(join(full, "manifest.json"), manifest(2));
   expect(bundleComplete!(full)).toBe(false); expect(await bundleCompleteAsync!(full)).toBe(false);
+  expect(await chatVoicePackInstalled(full)).toBe(false);
 });
 
 it("R155 sends speaker 0, the saved rate and the saved effect, and never synthesizes for an unknown voice", async () => {
@@ -202,7 +207,7 @@ it("R180 lists the Herta voice even when absent, the built-in voice only when pr
   const herta = { id: "herta-e72", label: "黑塔", language: "zh" }, generic = { id: "generic-zh", label: "通用", language: "zh" };
   for (const [h, g, expected] of [
     [true, true, [herta, generic]], [true, false, [herta]],
-    [false, true, [{ ...herta, available: false }, generic]], [false, false, [{ ...herta, available: false }]],
+    [false, true, [{ ...herta, available: false, installed: false }, generic]], [false, false, [{ ...herta, available: false, installed: false }]],
   ] as const) {
     const { chat } = twoPacks({ bundle: h }, { bundle: g });
     expect(chat.voices()).toEqual(expected);
@@ -262,4 +267,85 @@ it("R180 warms the pack of the voice about to read and unloads the other; suspen
   second.chat.engine.warm!();
   expect(second.herta.warm).not.toHaveBeenCalled(); expect(second.generic.warm).toHaveBeenCalledOnce();
   second.chat.dispose();
+});
+
+it("R183 routes the next request away from an installed failed pack without changing the saved choice", async () => {
+  const { chat, herta, generic } = twoPacks({ failed: true }, {});
+  const saved = { enabled: true, voiceId: "herta-e72", rate: 1.2, volume: 0.8, effect: "none" as const };
+  const writeSettings = vi.fn(), events: ChatSpeechEvent[] = [];
+  const controller = createChatSpeechController({
+    readSource: () => ({ activeId: "chat", revision: 1, messages: [{ id: "reply", role: "assistant", status: "complete", text: "这次由可用的音色朗读。" }] }),
+    readSettings: () => ({ revision: 1, value: saved }), writeSettings, voices: chat.voices, engine: chat.engine, emit: event => events.push(event),
+  });
+  try {
+    expect(chat.voices()[0]).toMatchObject({ id: "herta-e72", available: false, installed: true });
+    const reply = await controller.request({ type: "speak", chatId: "chat", messageId: "reply", revision: 1, jobId: "healthy" });
+    expect(reply).toMatchObject({ ok: true, snapshot: { settings: { voiceId: "herta-e72" }, fallbackVoiceId: "generic-zh" } });
+    await new Promise<void>(resolve => setImmediate(resolve));
+    await new Promise<void>(resolve => setImmediate(resolve));
+    expect(herta.synthesize).not.toHaveBeenCalled(); expect(herta.warm).not.toHaveBeenCalled();
+    expect(generic.synthesize).toHaveBeenCalledOnce();
+    expect(generic.synthesize).toHaveBeenCalledWith(expect.objectContaining({ speakerId: CHAT_GENERIC_PACK.voices[0]!.speakerId }));
+    expect(events.filter(event => event.type === "audio")).toHaveLength(1);
+    expect(writeSettings).not.toHaveBeenCalled();
+    // Losing the fallback before another request does not retry either broken engine.
+    generic.state.failed = true;
+    expect(await controller.request({ type: "speak", chatId: "chat", messageId: "reply", revision: 1, jobId: "none" })).toMatchObject({ ok: false, code: "unavailable" });
+    expect(generic.synthesize).toHaveBeenCalledOnce(); expect(herta.synthesize).not.toHaveBeenCalled();
+  } finally { controller.dispose(); chat.dispose(); }
+});
+
+it("R183 marks installed voices without a runtime unavailable and never warms or synthesizes them", async () => {
+  const { chat, herta, generic } = twoPacks({ runtime: false }, { runtime: false });
+  try {
+    expect(chat.voices()).toEqual([
+      { id: "herta-e72", label: "黑塔", language: "zh", available: false, installed: true },
+      { id: "generic-zh", label: "通用", language: "zh", available: false, installed: true },
+    ]);
+    chat.engine.warm!("herta-e72");
+    expect(await chat.engine.synthesize(unitFor("herta-e72"), new AbortController().signal)).toBeNull();
+    expect(herta.warm).not.toHaveBeenCalled(); expect(generic.warm).not.toHaveBeenCalled(); expect(herta.synthesize).not.toHaveBeenCalled();
+  } finally { chat.dispose(); }
+});
+
+it("R183 stops only the managed pack, rejects its late audio, and keeps it paused until its roots are refreshed", async () => {
+  const { chat, herta, generic } = twoPacks();
+  let finish!: (value: Awaited<ReturnType<typeof herta.synthesize>>) => void;
+  herta.synthesize.mockImplementationOnce(() => new Promise(resolve => { finish = resolve; }));
+  try {
+    const pending = chat.engine.synthesize(unitFor("herta-e72", "old-files"), new AbortController().signal);
+    chat.stopPack(CHAT_HERTA_PACK.id);
+    expect(herta.cancel).toHaveBeenLastCalledWith("old-files");
+    expect(herta.stopWorker).toHaveBeenCalledOnce(); expect(generic.stopWorker).not.toHaveBeenCalled();
+    expect(chat.voices()[0]).toMatchObject({ installed: true, available: false });
+    expect(await chat.engine.synthesize(unitFor("herta-e72", "while-changing"), new AbortController().signal)).toBeNull();
+    expect(herta.synthesize).toHaveBeenCalledOnce();
+    finish({ samples: new Int16Array(24), sampleRate: 24000, durationMs: 1 });
+    expect(await pending).toBeNull();
+    expect(chat.refreshPack(CHAT_HERTA_PACK.id)).toBe(true);
+    expect(herta.refreshBundle).toHaveBeenCalledOnce(); expect(generic.refreshBundle).not.toHaveBeenCalled();
+    expect(chat.voices()[0]).not.toHaveProperty("available");
+    expect(await chat.engine.synthesize(unitFor("herta-e72", "new-files"), new AbortController().signal)).not.toBeNull();
+    expect(herta.synthesize).toHaveBeenCalledTimes(2);
+    chat.stopPack("unknown"); expect(chat.refreshPack("unknown")).toBe(false);
+    expect(herta.refreshBundle).toHaveBeenCalledOnce();
+  } finally { chat.dispose(); }
+});
+
+it("R183 refresh re-admits a built-in fallback or reports a missing pack, without restarting the other voice", () => {
+  const { chat, herta, generic } = twoPacks({ bundle: false }, { running: true });
+  try {
+    expect(chat.voices()[0]).toMatchObject({ available: false, installed: false });
+    // The synthesizer re-probes its fixed roots in order: a personal build's own copy can
+    // remain after the user's copy is removed. Here its probe admits that fallback.
+    herta.refreshBundle.mockImplementationOnce(() => { herta.state.bundle = true; return true; });
+    expect(chat.refreshPack(CHAT_HERTA_PACK.id)).toBe(true);
+    expect(chat.voices()[0]).not.toHaveProperty("available");
+    expect(generic.stopWorker).not.toHaveBeenCalled(); expect(generic.state.running).toBe(true);
+    herta.state.bundle = false;
+    expect(chat.refreshPack(CHAT_HERTA_PACK.id)).toBe(false);
+    expect(chat.voices()[0]).toMatchObject({ available: false, installed: false });
+    expect(chat.engine.availability().available).toBe(true);
+  } finally { chat.dispose(); }
+  expect(chat.refreshPack(CHAT_HERTA_PACK.id)).toBe(false);
 });

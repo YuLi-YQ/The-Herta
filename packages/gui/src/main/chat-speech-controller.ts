@@ -167,10 +167,10 @@ export function createChatSpeechController(deps: ChatSpeechControllerOptions) {
   const readSource = (scope: unknown): ChatSpeechSource => scope === "workbench"
     ? deps.readWorkbenchSource?.() ?? { activeId: null, revision: 0, messages: [] } : deps.readSource();
   const voices = (): readonly ChatSpeechVoice[] => {
-    try { return deps.voices().slice(0, 256).filter(voice => cleanString(voice.id, 120) && cleanString(voice.label, 120)).map(voice => ({ id: voice.id, label: voice.label, ...(cleanString(voice.language, 32) ? { language: voice.language } : {}), ...(voice.available === false ? { available: false } : {}) })); } catch { return []; }
+    try { return deps.voices().slice(0, 256).filter(voice => cleanString(voice.id, 120) && cleanString(voice.label, 120)).map(voice => ({ id: voice.id, label: voice.label, ...(cleanString(voice.language, 32) ? { language: voice.language } : {}), ...(voice.available === false ? { available: false } : {}), ...(typeof voice.installed === "boolean" ? { installed: voice.installed } : {}) })); } catch { return []; }
   };
-  /** R180: the saved voice when its model is here, otherwise the first voice that is. Only the
-   *  reading changes: a saved voice that comes back (the user fetches its model) reads again. */
+  /** The saved voice when it can read, otherwise the first healthy voice. Only the reading
+   *  changes: a saved voice that recovers (or whose model arrives) reads again. */
   const readingVoice = (list = voices()): string | null => {
     const usable = list.filter(voice => voice.available !== false);
     return usable.some(voice => voice.id === settings.value.voiceId) ? settings.value.voiceId : usable[0]?.id ?? null;
@@ -372,6 +372,9 @@ export function createChatSpeechController(deps: ChatSpeechControllerOptions) {
     },
     /** Trusted host lifecycle veto, including pending starts and settings preview. */
     cancel() { ++startSequence; pendingStart = null; stop("stopped"); },
+    /** Host model management invalidates old synthesis and publishes a fresh voice list. It
+     *  never restarts the interrupted reply or rewrites the saved voice preference. */
+    modelsChanged() { if (disposed) return; ++startSequence; pendingStart = null; stop("stopped"); notify(); },
     sourceChanged() { if (active && !sourceCurrent(active)) stop("stopped", "聊天内容已更改，朗读已停止。"); },
     dispose() { if (disposed) return; disposed = true; ++readSequence; ++startSequence; pendingStart = null; stop("stopped"); },
   };

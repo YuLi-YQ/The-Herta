@@ -49,6 +49,8 @@ const CHINESE_SURFACES = new Set([
   // Chinese chrome like its sibling settings panes since R155.
   "components/Settings/SettingHint.tsx",
   "components/Settings/ChatSpeechSettings.tsx",
+  // R183: the fixed-model acquisition row belongs to the same Chinese voice settings pane.
+  "components/Settings/ChatVoiceModelSettings.tsx",
   // The round workbench's own panels and controls.
   "components/RoundResults.tsx",
   "components/RoundReader.tsx",

@@ -97,3 +97,16 @@ it("R180 shows no stand-in note when the saved voice reads or reading is off", a
     cleanup();
   }
 });
+it("R183 distinguishes an installed but failed voice from a missing model", async () => {
+  const value: ChatSpeechSnapshot = { settingsRevision: 1, settings: { enabled: true, voiceId: "herta-e72", rate: 1.2, volume: .8, effect: "none" },
+    voices: [{ id: "herta-e72", label: "黑塔", installed: true, available: false }, { id: "generic-zh", label: "通用", installed: true }],
+    fallbackVoiceId: "generic-zh", availability: { available: true }, job: null };
+  const bridge = createMockHertaBridge().bridge;
+  bridge.onChatSpeech = () => () => {};
+  bridge.chatSpeech = vi.fn(async (): Promise<ChatSpeechReply> => ({ ok: true, snapshot: value }));
+  render(<HertaBridgeProvider bridge={bridge}><ChatSpeechSettings /></HertaBridgeProvider>);
+  await screen.findByText("“黑塔”音色暂不可用，暂时用“通用”朗读；已保存的选择不变。");
+  expect(screen.getByRole("option", { name: "黑塔（不可用）" })).toBeDisabled();
+  expect(screen.queryByText(/尚未安装/)).toBeNull();
+  expect(screen.getByRole("button", { name: "试听" })).not.toBeDisabled();
+});
