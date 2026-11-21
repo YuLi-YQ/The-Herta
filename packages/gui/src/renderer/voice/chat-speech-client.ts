@@ -4,6 +4,11 @@ import { CHAT_SPEECH_LIMITS, type ChatSpeechEvent, type ChatSpeechJob, type Chat
 import { createChatSpeechPlayer, type ChatSpeechPlayer } from "./chat-speech-player.js";
 
 export type ChatSpeechPhase = "idle" | "preparing" | "playing" | "completed" | "stopped" | "failed";
+export type ChatSpeechNoticeCode = "audio-output-failed" | "completed" | "playing" | "incomplete"
+  | "missing-segments" | "invalid-segment" | "invalid-sequence" | "invalid-progress"
+  | "playback-failed" | "enable-speech" | "preparing" | "request-failed" | "state-unavailable";
+export type ChatSpeechNotice = { readonly type: "local"; readonly code: ChatSpeechNoticeCode }
+  | { readonly type: "host"; readonly message: string } | null;
 export type ChatSpeechOwner = Pick<ChatSpeechJob, "kind" | "chatId" | "messageId" | "sourceRevision" | "scope">
   /** The reply was still arriving when reading began (R172): its revision moves with every piece of text. */
   & { readonly live?: true };
@@ -11,7 +16,7 @@ export interface ChatSpeechView {
   readonly snapshot: ChatSpeechSnapshot | null;
   readonly owner: ChatSpeechOwner | null;
   readonly phase: ChatSpeechPhase;
-  readonly message: string;
+  readonly notice: ChatSpeechNotice;
   /** How far into the message's own text the voice has got: an estimate inside each spoken
    *  unit, measured against actual scheduled audio playback. Absent before the first unit plays. */
   readonly position?: number;
@@ -22,12 +27,14 @@ interface Active extends ChatSpeechOwner { jobId: string; seq: number; bytes: nu
 const ranks = { preparing: 0, synthesizing: 1, synthesized: 2, stopped: 3, failed: 3 };
 const matches = (a: ChatSpeechOwner, b: ChatSpeechOwner) => a.kind === b.kind && a.chatId === b.chatId
   && a.messageId === b.messageId && a.sourceRevision === b.sourceRevision && (a.scope ?? "chat") === (b.scope ?? "chat");
+const hostNotice = (message: string | undefined, fallback: ChatSpeechNoticeCode): ChatSpeechNotice =>
+  message == null ? { type: "local", code: fallback } : { type: "host", message };
 
 /** One manual audio lane per bridge, shared by chat and the settings preview. */
 export function createChatSpeechClient(bridge: Pick<HertaBridge, "chatSpeech" | "onChatSpeech">,
   makePlayer: typeof createChatSpeechPlayer = createChatSpeechPlayer,
   makeId: () => string = () => crypto.randomUUID()) {
-  let view: ChatSpeechView = { snapshot: null, owner: null, phase: "idle", message: "" };
+  let view: ChatSpeechView = { snapshot: null, owner: null, phase: "idle", notice: null };
   let active: Active | null = null, readers = 0, connected = 0, unsubscribe: (() => void) | undefined;
   let startupRefresh: ReturnType<typeof setTimeout> | undefined;
   // `owns` is whether the chat may hold the lane. Reading keeps going while the window is hidden or
@@ -44,15 +51,15 @@ export function createChatSpeechClient(bridge: Pick<HertaBridge, "chatSpeech" | 
     // Main alone decides whether a live reply is still the one being read; here only the chat must match.
     return !previewActive && owner.owns && job.chatId === owner.chatId && (job.live === true || job.sourceRevision === owner.revision);
   };
-  const fail = (job: Active, message: string) => {
+  const fail = (job: Active, notice: ChatSpeechNotice) => {
     if (active !== job || job.terminal) return;
     job.terminal = true; player.stop(job.jobId); hostStop(job.jobId);
-    update({ phase: "failed", message });
+    update({ phase: "failed", notice });
   };
   const player: ChatSpeechPlayer = makePlayer((jobId, phase) => {
     const job = active; if (!job || job.jobId !== jobId || job.terminal || !isOwned(job)) return;
-    if (phase === "failed") fail(job, "语音无法播放，请检查音频输出后重试。");
-    else { if (phase === "completed") job.terminal = true; update({ phase, message: phase === "completed" ? "朗读完成" : "正在朗读" }); }
+    if (phase === "failed") fail(job, { type: "local", code: "audio-output-failed" });
+    else { if (phase === "completed") job.terminal = true; update({ phase, notice: { type: "local", code: phase === "completed" ? "completed" : "playing" } }); }
   }, undefined, (jobId, seq, fraction) => {
     const job = active;
     if (!job || job.jobId !== jobId || job.terminal || !isOwned(job) || !Number.isFinite(fraction)) return;
@@ -70,7 +77,7 @@ export function createChatSpeechClient(bridge: Pick<HertaBridge, "chatSpeech" | 
   const stop = (kind?: "message" | "preview") => {
     const job = active; if (!job || kind && job.kind !== kind) return;
     job.terminal = true; active = null; player.stop(job.jobId); hostStop(job.jobId);
-    update({ owner: null, phase: "stopped", message: "" });
+    update({ owner: null, phase: "stopped", notice: null });
   };
   const acceptSnapshot = (snapshot: ChatSpeechSnapshot) => {
     if (view.snapshot && snapshot.settingsRevision < view.snapshot.settingsRevision) return;
@@ -88,11 +95,11 @@ export function createChatSpeechClient(bridge: Pick<HertaBridge, "chatSpeech" | 
     if (Number.isSafeInteger(incoming.textSettled) && incoming.textSettled! > job.settled && incoming.textSettled! <= CHAT_SPEECH_LIMITS.rawText) {
       job.settled = incoming.textSettled!; place(job);
     }
-    if (incoming.status === "failed") fail(job, incoming.message ?? "朗读未完成，请重试。");
+    if (incoming.status === "failed") fail(job, hostNotice(incoming.message, "incomplete"));
     else if (incoming.status === "stopped") stop(job.kind);
     else if (incoming.status === "synthesized") {
       if (!incoming.units || incoming.units !== job.seq + 1 || incoming.completedUnits !== incoming.units)
-        fail(job, "语音片段不完整，已停止朗读。");
+        fail(job, { type: "local", code: "missing-segments" });
       else player.finish(job.jobId);
     }
   };
@@ -100,22 +107,22 @@ export function createChatSpeechClient(bridge: Pick<HertaBridge, "chatSpeech" | 
     if (event.type === "state") { acceptSnapshot(event.snapshot); return; }
     const job = active;
     if (!job || job.terminal || event.jobId !== job.jobId || !matches(job, event) || !isOwned(job)) return;
-    if (!Number.isSafeInteger(event.seq) || event.seq < 0 || event.seq >= CHAT_SPEECH_LIMITS.units) { fail(job, "语音片段无效，已停止朗读。"); return; }
+    if (!Number.isSafeInteger(event.seq) || event.seq < 0 || event.seq >= CHAT_SPEECH_LIMITS.units) { fail(job, { type: "local", code: "invalid-segment" }); return; }
     if (event.seq <= job.seq) return;
     if (event.seq !== job.seq + 1 || !(event.samples instanceof Int16Array)
-      || job.bytes + event.samples.byteLength > CHAT_SPEECH_LIMITS.pcmTotalBytes) { fail(job, "语音片段顺序或大小异常，已停止朗读。"); return; }
+      || job.bytes + event.samples.byteLength > CHAT_SPEECH_LIMITS.pcmTotalBytes) { fail(job, { type: "local", code: "invalid-sequence" }); return; }
     job.seq = event.seq; job.bytes += event.samples.byteLength;
     if (event.textStart !== undefined || event.textEnd !== undefined) {
       // Spans only move forward through the text; anything else is not this reply's audio.
       if (!Number.isSafeInteger(event.textStart) || !Number.isSafeInteger(event.textEnd)
         || event.textStart! < job.textEnd || event.textEnd! < event.textStart! || event.textEnd! > CHAT_SPEECH_LIMITS.rawText) {
-        fail(job, "语音片段进度异常，已停止朗读。"); return;
+        fail(job, { type: "local", code: "invalid-progress" }); return;
       }
       job.parts.set(event.seq, { start: event.textStart!, end: event.textEnd! });
       job.textEnd = event.textEnd!;
     }
     if (!player.enqueue(job.jobId, event.samples, event.sampleRate, event.volume, event.seq) && !job.terminal)
-      fail(job, "语音无法播放，请重试。");
+      fail(job, { type: "local", code: "playback-failed" });
   };
   const request = async (input: Parameters<NonNullable<HertaBridge["chatSpeech"]>>[0]): Promise<ChatSpeechReply> => {
     if (!bridge.chatSpeech) throw Error("unavailable");
@@ -126,22 +133,22 @@ export function createChatSpeechClient(bridge: Pick<HertaBridge, "chatSpeech" | 
     const snapshot = view.snapshot;
     if (!isOwned(owner)) return;
     if (!snapshot?.settings.enabled || !snapshot.availability.available || snapshot.settingsError) {
-      update({ owner, phase: "failed", message: snapshot?.settingsError ?? snapshot?.availability.message ?? "请先在设置的语音页启用手动朗读。" }); return;
+      update({ owner, phase: "failed", notice: hostNotice(snapshot?.settingsError ?? snapshot?.availability.message, "enable-speech") }); return;
     }
     const job: Active = { ...owner, jobId: makeId(), seq: -1, bytes: 0, terminal: false, rank: 0, units: 0, textEnd: 0, parts: new Map(), settled: 0, played: -1, spoken: 0 };
     const { position: _previous, ...rest } = view;
-    view = rest; active = job; update({ owner, phase: "preparing", message: "正在准备语音" });
+    view = rest; active = job; update({ owner, phase: "preparing", notice: { type: "local", code: "preparing" } });
     // Register identity before any await/IPC, including audio that races the ack.
     const ready = await player.prepare(job.jobId);
     if (active !== job || job.terminal || !isOwned(job)) return;
-    if (!ready) { fail(job, "语音无法播放，请重试。"); return; }
+    if (!ready) { fail(job, { type: "local", code: "playback-failed" }); return; }
     try {
       const reply = await request(owner.kind === "preview" ? { type: "preview", jobId: job.jobId }
         : { type: "speak", chatId: owner.chatId!, messageId: owner.messageId!, revision: owner.sourceRevision!, jobId: job.jobId, ...(owner.scope === "workbench" ? { scope: owner.scope } : {}), ...(owner.live ? { live: true as const } : {}) });
       if (active !== job || job.terminal || !isOwned(job)) return;
-      if (!reply.ok) { fail(job, reply.message); acceptSnapshot(reply.snapshot); }
+      if (!reply.ok) { fail(job, { type: "host", message: reply.message }); acceptSnapshot(reply.snapshot); }
       else acceptSnapshot(reply.snapshot);
-    } catch { fail(job, "朗读请求未完成，请重试。"); }
+    } catch { fail(job, { type: "local", code: "request-failed" }); }
   };
   return {
     supported: !!bridge.chatSpeech && !!bridge.onChatSpeech,
@@ -156,12 +163,12 @@ export function createChatSpeechClient(bridge: Pick<HertaBridge, "chatSpeech" | 
           try {
             const reply = await request({ type: "state" });
             if (generation !== connected) return;
-            acceptSnapshot(reply.snapshot); if (!reply.ok) update({ message: reply.message });
+            acceptSnapshot(reply.snapshot); if (!reply.ok) update({ notice: { type: "host", message: reply.message } });
             // The local engine probes in the background. Briefly poll only its startup
             // state, never providers or an unbounded model-download loop.
             if (attempt < 3 && reply.snapshot.settings.enabled && !reply.snapshot.settingsError && !reply.snapshot.availability.available)
               startupRefresh = setTimeout(() => { startupRefresh = undefined; void refreshStartup(attempt + 1); }, 2000);
-          } catch { if (generation === connected) update({ message: "语音状态暂不可用。" }); }
+          } catch { if (generation === connected) update({ notice: { type: "local", code: "state-unavailable" } }); }
         };
         void refreshStartup();
       }

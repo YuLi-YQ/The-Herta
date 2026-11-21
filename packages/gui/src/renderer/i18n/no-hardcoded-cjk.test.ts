@@ -7,9 +7,8 @@
  *   - this file itself
  *   - the Chinese product surfaces named in CHINESE_SURFACES
  *
- * A line is a VIOLATION if it contains a CJK character AND does NOT contain
- * any of the allow-listed tokens that legitimately appear in source:
- *   @板砖, 板砖, 中文, 差分协处理器, 系统
+ * A line is a violation if it still contains CJK after removing the
+ * established dispatch, language and discriminant tokens.
  */
 
 import { existsSync, readdirSync, readFileSync } from "node:fs";
@@ -28,7 +27,11 @@ const LINE_COMMENT_RE = /\/\/.*$/gm;
 
 // Tokens that are legitimately allowed in source (dispatch trigger, Chinese
 // endonym, and the D7 discriminant labels used in group-record / ActivityBlock).
-const ALLOW_TOKENS = ["@板砖", "板砖", "中文", "差分协处理器", "系统"];
+const ALLOWED_TOKENS = /@?板砖|中文|差分协处理器|系统/gu;
+
+function hasUnlistedCjk(line: string): boolean {
+  return CJK_RE.test(line.replace(ALLOWED_TOKENS, ""));
+}
 
 /**
  * The Chinese product surfaces: fixed Chinese chrome, no t() catalog, each
@@ -57,12 +60,14 @@ const CHINESE_SURFACES = new Set([
   "components/RoundDashboard.tsx",
   "components/ProjectSidebar.tsx",
   "components/ComposerModelPicker.tsx",
+  "components/ChatModelPicker.tsx",
   "components/ModeTabs.tsx",
   "components/UserInputCard.tsx",
   "components/WaitingStatus.tsx",
   "components/WebSearch.tsx",
   // The standalone Herta chat (R46 added ChatSidebar).
   "components/HertaChat.tsx",
+  "components/ChatSpeechNotice.tsx",
   "components/ChatSidebar.tsx",
   "components/ChatStorage.tsx",
   "components/ChatMemory.tsx",
@@ -89,6 +94,18 @@ const CHINESE_SURFACES = new Set([
   // JSON prompt plugins (R39).
   "components/Plugins/PluginSettings.tsx",
   "components/Plugins/PromptActionPicker.tsx",
+  // Chinese settings and controls for executable plugins.
+  "components/Plugins/ExecutablePluginActions.tsx",
+  "components/Plugins/ExecutablePluginSettings.tsx",
+  "components/Plugins/PluginControlledView.tsx",
+  "components/Plugins/PluginDeliverablesPanel.tsx",
+  "components/Plugins/PluginInstallDiff.tsx",
+  "components/Plugins/PluginMaintenancePanel.tsx",
+  "components/Plugins/PluginNetworkSettings.tsx",
+  "components/Plugins/PluginPermissionChoices.tsx",
+  "components/Plugins/PluginPrivateDataSettings.tsx",
+  "components/Plugins/PluginStorageSummary.tsx",
+  "components/Plugins/PluginWorkshopPanel.tsx",
 ]);
 
 /** Areas and files built on the t() catalog; never exempted wholesale or by
@@ -148,14 +165,18 @@ describe("no-hardcoded-cjk", { timeout: 30_000 }, () => {
       const lines = stripped.split("\n");
       for (let i = 0; i < lines.length; i++) {
         const line = lines[i] ?? "";
-        if (!CJK_RE.test(line)) continue;
-        if (ALLOW_TOKENS.some((tok) => line.includes(tok))) continue;
+        if (!hasUnlistedCjk(line)) continue;
         const relPath = relative(RENDERER_ROOT, filePath).replace(/\\/g, "/");
         violations.push(`${relPath}:${i + 1}: ${line.trim()}`);
       }
     }
 
     expect(violations).toEqual([]);
+  });
+
+  it("still catches an untranslated label next to a permitted token", () => {
+    expect(hasUnlistedCjk('send("@板砖", "系统")')).toBe(false);
+    expect(hasUnlistedCjk('send("@板砖", "检查更新")')).toBe(true);
   });
 
   it("names Chinese surfaces by exact existing file, never a bilingual area", () => {

@@ -17,35 +17,67 @@
 
 import { readdirSync, readFileSync } from "node:fs";
 import { join, relative, sep } from "node:path";
+import ts from "typescript";
 import { describe, expect, it } from "vitest";
 
 // src/renderer directory (this file lives in src/renderer/i18n/)
 const RENDERER_ROOT = join(import.meta.dirname, "..");
 
-const BLOCK_COMMENT_RE = /\/\*[\s\S]*?\*\//g;
-const LINE_COMMENT_RE = /\/\/.*$/gm;
-// A literal JSX text node on one line: between a `>` and the next `<`, no
-// expression braces, containing at least two consecutive ASCII letters.
-// `(?<!=)` skips the `>` of `=>` so arrow-function return types
-// (`() => Promise<T>`) don't read as text nodes. `(?!\()` skips a `>` that
-// closes a GENERIC parameter list — `function Select<V extends string>(props:
-// SelectProps<V>)` read as the text node `(props: SelectProps` (2026-07-12).
-// Trade-off: a real label STARTING with "(" would slip past; none exists,
-// and t()-routed text never matches anyway.
-const JSX_TEXT_NODE_RE = /(?<!=)>(?!\()([^<>{}\n]*[A-Za-z]{2,}[^<>{}\n]*)</g;
-
-// Deliberately-unlocalized strings: brand/product tokens, technical API
-// names shown as-is, and the language's own endonym in the picker (the CJK
-// guard allow-lists 中文 for the same reason).
 const ALLOW_TOKENS = [
-  "Herta",
+  "PersonaCLI/Herta",
+  "herta-best-e72",
   "HRT-001",
+  "Herta",
   "DeepSeek",
   "window.herta",
   "platform.deepseek.com",
   "platform.minimaxi.com",
   "English",
+  "API",
+  "tokens",
+  "tok/s",
+  "tok",
+  "Enter",
+  "DNS",
+  "HTTP(S)",
+  "CONNECT",
+  "IP",
+  "HTTPS",
+  "DoH",
+  "JSON",
 ];
+
+const allowedToken = new RegExp(
+  `(?<!\\w)(?:${ALLOW_TOKENS.map((token) =>
+    token.replace(/[.*+?^${}()|[\]\\]/g, "\\$&"),
+  ).join("|")})(?!\\w)`,
+  "g",
+);
+
+function findEnglishText(file: string, source: string): string[] {
+  const tree = ts.createSourceFile(
+    file,
+    source,
+    ts.ScriptTarget.Latest,
+    false,
+    ts.ScriptKind.TSX,
+  );
+  const violations: string[] = [];
+  function visit(node: ts.Node): void {
+    if (ts.isJsxText(node)) {
+      const firstLine = tree.getLineAndCharacterOfPosition(node.pos).line + 1;
+      node.text.split("\n").forEach((line, index) => {
+        if (/[A-Za-z]{2,}/.test(line.replace(allowedToken, " "))) {
+          violations.push(`${file}:${firstLine + index}: >${line.trim()}<`);
+        }
+      });
+      return;
+    }
+    ts.forEachChild(node, visit);
+  }
+  visit(tree);
+  return violations;
+}
 
 function collectTsxFiles(dir: string): string[] {
   const results: string[] = [];
@@ -62,9 +94,34 @@ function collectTsxFiles(dir: string): string[] {
   return results;
 }
 
-// 30s like its cjk sibling: a whole-renderer-tree walk that runs in ~250ms
-// alone but is at the mercy of full-suite disk contention (2026-08-31).
 describe("no-hardcoded-english", { timeout: 30_000 }, () => {
+  it("checks visible text beside expressions and technical names, including multiline text", () => {
+    const source = [
+      'const picker = <section data-name="English">',
+      "  <p>候选 JSON · 网络 HTTP(S) CONNECT</p>",
+      "  <p>JSON export failed</p>",
+      "  <p>{name} (Retry)</p>",
+      "  <p>",
+      "    OpenJSON",
+      "  </p>",
+      "</section>;",
+    ].join("\n");
+    expect(findEnglishText("label.tsx", source)).toEqual([
+      "label.tsx:3: >JSON export failed<",
+      "label.tsx:4: >(Retry)<",
+      "label.tsx:6: >OpenJSON<",
+    ]);
+  });
+
+  it("ignores angle brackets in TypeScript expressions, source strings and comments", () => {
+    const source = [
+      'const fake = ">Sample<"; // >Comment<',
+      "const items = new Map<string, Array<number>>();",
+      "const result = <p>{left > lower && right < upper ? value : other}</p>;",
+    ].join("\n");
+    expect(findEnglishText("code.tsx", source)).toEqual([]);
+  });
+
   it("renderer JSX text nodes carry no hardcoded English outside the allow-list", () => {
     const files = collectTsxFiles(RENDERER_ROOT);
     const violations: string[] = [];
@@ -88,21 +145,8 @@ describe("no-hardcoded-english", { timeout: 30_000 }, () => {
       )
         continue;
       const raw = readFileSync(filePath, "utf-8");
-      const stripped = raw
-        .replace(BLOCK_COMMENT_RE, (m) => m.replace(/[^\n]/g, " "))
-        .replace(LINE_COMMENT_RE, "");
-
-      const lines = stripped.split("\n");
-      for (let i = 0; i < lines.length; i++) {
-        const line = lines[i] ?? "";
-        for (const match of line.matchAll(JSX_TEXT_NODE_RE)) {
-          const text = (match[1] ?? "").trim();
-          if (text.length === 0) continue;
-          if (ALLOW_TOKENS.some((tok) => text.includes(tok))) continue;
-          const relPath = relative(RENDERER_ROOT, filePath).replace(/\\/g, "/");
-          violations.push(`${relPath}:${i + 1}: >${text}<`);
-        }
-      }
+      const relPath = relative(RENDERER_ROOT, filePath).replace(/\\/g, "/");
+      violations.push(...findEnglishText(relPath, raw));
     }
 
     expect(violations).toEqual([]);

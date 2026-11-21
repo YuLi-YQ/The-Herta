@@ -10,7 +10,7 @@ const message = (id: string, complete = true): SpeechMessage => ({ id, complete,
 function fixture(scope: ChatSpeechScope = "chat") {
   const startMessage = vi.fn().mockResolvedValue(undefined), stop = vi.fn();
   const client = { supported: true, startMessage, stop } as unknown as Input["client"];
-  const view: ChatSpeechView = { owner: null, phase: "idle", message: "", snapshot: {
+  const view: ChatSpeechView = { owner: null, phase: "idle", notice: null, snapshot: {
     settingsRevision: 0, settings: { ...DEFAULT_CHAT_SPEECH_SETTINGS, enabled: true, voiceId: "herta-e72", volume: 0.8 },
     availability: { available: true }, voices: [], job: null,
   } };

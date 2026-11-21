@@ -18,6 +18,7 @@ import {
 import { useHertaBridge } from "../context/HertaBridgeContext.js";
 import { useChatSpeech } from "../voice/useChatSpeech.js";
 import { useAutoSpeech } from "../voice/useAutoSpeech.js";
+import { chatSpeechNoticeText } from "./ChatSpeechNotice.js";
 import { useFollowOutput } from "../hooks/useFollowOutput.js";
 import { useResponsiveSidebar } from "../hooks/useResponsiveSidebar.js";
 import { WaitingStatus } from "./WaitingStatus.js";
@@ -270,7 +271,7 @@ export function HertaChat({
     const unavailable = config?.settingsError ?? (!config?.availability.available ? config?.availability.message ?? "语音模型尚未就绪。" : "");
     const label = speaking ? "停止朗读" : "朗读";
     return { label, speaking, disabled: !speaking && (!!unavailable || !visible || settingsOpen), title: speaking ? "停止当前朗读" : unavailable || "朗读这条回复",
-      notice: speaking || failed ? speechView.message : "", failed,
+      notice: speaking || failed ? chatSpeechNoticeText(speechView.notice) : "", failed,
       onClick: () => { if (speaking) speech.stop("message"); else if (state.activeId) void speech.startMessage(state.activeId, messageId, state.revision, "chat", streaming); } };
   };
   const activeRef = useRef<string | null>(null);

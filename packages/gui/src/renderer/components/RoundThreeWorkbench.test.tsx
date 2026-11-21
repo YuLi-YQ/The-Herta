@@ -10,11 +10,32 @@ import {
 } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import type { ProviderReadiness } from "../../shared/provider-settings-ipc.js";
+import type { ChatSpeechReply, ChatSpeechSnapshot } from "../../shared/chat-speech.js";
 import { App } from "../App.js";
 import type { SessionSnapshot } from "../ipc/bridge-types.js";
 import { createMockHertaBridge } from "../ipc/mock-bridge.js";
 
 beforeEach(() => localStorage.clear());
+
+it("R186 displays the local playback failure on the workbench reply without sending a synthesis request", async () => {
+  const mock = createMockHertaBridge();
+  const value: ChatSpeechSnapshot = { settingsRevision: 1, settings: { enabled: true, voiceId: "herta-e72", rate: 1.2, volume: .8, effect: "none" },
+    voices: [{ id: "herta-e72", label: "黑塔" }], availability: { available: true }, job: null };
+  mock.bridge.onChatSpeech = () => () => {};
+  mock.bridge.chatSpeech = vi.fn(async (): Promise<ChatSpeechReply> => ({ ok: true, snapshot: value }));
+  vi.stubGlobal("AudioContext", class { constructor() { throw Error("no audio output"); } });
+  try {
+    render(<App bridge={mock.bridge} />);
+    act(() => mock.emitReset({ ...snapshot(), record: [
+      { kind: "user", text: "你好" },
+      { kind: "herta", surface: "speech", text: "保留这条工作台正文。" },
+    ] }));
+    const reply = (await screen.findByText("保留这条工作台正文。")).closest("article") as HTMLElement;
+    fireEvent.click(await within(reply).findByRole("button", { name: "朗读" }));
+    expect(await within(reply).findByRole("alert")).toHaveTextContent("语音无法播放，请检查音频输出后重试。");
+    expect((mock.bridge.chatSpeech as ReturnType<typeof vi.fn>).mock.calls.every(([request]) => ["state", "stop"].includes(request.type))).toBe(true);
+  } finally { vi.unstubAllGlobals(); }
+});
 
 it("schedules /compact without sending or changing permission and lets the user cancel (R131)", async () => {
   const mock = createMockHertaBridge();

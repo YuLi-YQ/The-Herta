@@ -6,6 +6,34 @@ import { createMockHertaBridge } from "../../ipc/mock-bridge.js";
 import { ChatSpeechSettings } from "./ChatSpeechSettings.js";
 
 afterEach(cleanup);
+it("R186 shows the local state failure and lets the settings page refresh", async () => {
+  const bridge = createMockHertaBridge().bridge;
+  bridge.onChatSpeech = () => () => {};
+  const value: ChatSpeechSnapshot = { settingsRevision: 1, settings: { enabled: true, voiceId: "herta-e72", rate: 1.2, volume: .8, effect: "none" },
+    voices: [{ id: "herta-e72", label: "黑塔" }], availability: { available: true }, job: null };
+  bridge.chatSpeech = vi.fn(async (): Promise<ChatSpeechReply> => ({ ok: true, snapshot: value })).mockRejectedValueOnce(Error("transport failed"));
+  render(<HertaBridgeProvider bridge={bridge}><ChatSpeechSettings /></HertaBridgeProvider>);
+  expect(await screen.findByRole("alert")).toHaveTextContent("语音状态暂不可用。");
+  fireEvent.click(screen.getByRole("button", { name: "重新读取" }));
+  await screen.findByText("已重新读取设置");
+  expect(screen.queryByRole("alert")).toBeNull();
+  expect(bridge.chatSpeech).toHaveBeenCalledTimes(2);
+});
+it("R186 displays the local playback failure when preview cannot open an audio output", async () => {
+  const bridge = createMockHertaBridge().bridge;
+  bridge.onChatSpeech = () => () => {};
+  const value: ChatSpeechSnapshot = { settingsRevision: 1, settings: { enabled: true, voiceId: "herta-e72", rate: 1.2, volume: .8, effect: "none" },
+    voices: [{ id: "herta-e72", label: "黑塔" }], availability: { available: true }, job: null };
+  bridge.chatSpeech = vi.fn(async (): Promise<ChatSpeechReply> => ({ ok: true, snapshot: value }));
+  vi.stubGlobal("AudioContext", class { constructor() { throw Error("no audio output"); } });
+  try {
+    render(<HertaBridgeProvider bridge={bridge}><ChatSpeechSettings /></HertaBridgeProvider>);
+    await waitFor(() => expect(screen.getByRole("button", { name: "试听" })).toBeEnabled());
+    fireEvent.click(screen.getByRole("button", { name: "试听" }));
+    expect(await screen.findByRole("alert")).toHaveTextContent("语音无法播放，请检查音频输出后重试。");
+    expect((bridge.chatSpeech as ReturnType<typeof vi.fn>).mock.calls.every(([request]) => ["state", "stop"].includes(request.type))).toBe(true);
+  } finally { vi.unstubAllGlobals(); }
+});
 it("R175 zero volume disables preview without sending a silent synthesis request", async () => {
   const value: ChatSpeechSnapshot = { settingsRevision: 1, settings: { enabled: true, voiceId: "herta-e72", rate: 1.2, volume: 0, effect: "none" },
     voices: [{ id: "herta-e72", label: "黑塔" }], availability: { available: true }, job: null };

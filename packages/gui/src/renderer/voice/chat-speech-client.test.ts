@@ -21,6 +21,58 @@ async function setup() {
 }
 describe("R151 manual speech ownership", () => {
   afterEach(() => vi.useRealTimers());
+  it("R186 keeps host refusal text separate from local notices and clears it for retry and stop", async () => {
+    const f = await setup();
+    f.call.mockResolvedValueOnce({ ok: false, code: "stale", message: "completed", snapshot: f.current });
+    await f.client.startMessage("chat-a", "answer-a", 3);
+    expect(f.client.getSnapshot()).toMatchObject({ phase: "failed", notice: { type: "host", message: "completed" } });
+    expect(f.player.stop).toHaveBeenCalledWith("job-1");
+    await f.client.startMessage("chat-a", "answer-a", 3);
+    expect(f.client.getSnapshot()).toMatchObject({ phase: "preparing", notice: { type: "local", code: "preparing" } });
+    f.playback("job-2", "playing");
+    expect(f.client.getSnapshot().notice).toEqual({ type: "local", code: "playing" });
+    f.client.stop();
+    expect(f.client.getSnapshot()).toMatchObject({ phase: "stopped", notice: null });
+    f.disconnect();
+  });
+  it("R186 preserves an empty host failure and only uses the local fallback when it is absent", async () => {
+    const f = await setup();
+    for (const message of [undefined, "", "<b>保留原文</b>"]) {
+      await f.client.startMessage("chat-a", "answer-a", 3);
+      const request = f.call.mock.lastCall?.[0];
+      if (request?.type !== "speak") throw Error("Expected speech request");
+      f.event({ type: "state", snapshot: { ...f.current, job: { jobId: request.jobId, kind: "message", chatId: "chat-a",
+        messageId: "answer-a", sourceRevision: 3, status: "failed", units: 0, completedUnits: 0, ...(message === undefined ? {} : { message }) } } });
+      expect(f.client.getSnapshot()).toMatchObject({ phase: "failed", notice: message === undefined
+        ? { type: "local", code: "incomplete" } : { type: "host", message } });
+    }
+    f.disconnect();
+  });
+  it("R186 preserves settings failure precedence and reports disabled speech without preparing audio", async () => {
+    const f = await setup();
+    f.event({ type: "state", snapshot: { ...f.current, settingsError: "settings rejected", availability: { available: false, message: "model unavailable" } } });
+    await f.client.startMessage("chat-a", "answer-a", 3);
+    expect(f.client.getSnapshot().notice).toEqual({ type: "host", message: "settings rejected" });
+    f.event({ type: "state", snapshot: { ...f.current, settings: { ...f.current.settings, enabled: false } } });
+    await f.client.startMessage("chat-a", "answer-a", 3);
+    expect(f.client.getSnapshot().notice).toEqual({ type: "local", code: "enable-speech" });
+    expect(f.player.prepare).not.toHaveBeenCalled();
+    expect(f.call.mock.calls.every(([request]) => request.type === "state")).toBe(true);
+    f.disconnect();
+  });
+  it("R186 reports playback preparation and request failure with local codes", async () => {
+    const f = await setup();
+    f.player.prepare.mockResolvedValueOnce(false);
+    await f.client.startMessage("chat-a", "answer-a", 3);
+    expect(f.client.getSnapshot()).toMatchObject({ phase: "failed", notice: { type: "local", code: "playback-failed" } });
+    f.call.mockImplementation(async request => {
+      if (request.type === "speak") throw Error("transport failed");
+      return { ok: true, snapshot: f.current };
+    });
+    await f.client.startMessage("chat-a", "answer-a", 3);
+    expect(f.client.getSnapshot()).toMatchObject({ phase: "failed", notice: { type: "local", code: "request-failed" } });
+    f.disconnect();
+  });
   it("R171 retries a background model probe only three times and cancels retries on disconnect", async () => {
     vi.useFakeTimers();
     const current = { ...snapshot(), availability: { available: false } };
@@ -51,7 +103,7 @@ describe("R151 manual speech ownership", () => {
     expect(f.client.getSnapshot().position).toBeUndefined();
     f.event({ ...f.audio("job-2"), textStart: 40, textEnd: 60 } as ChatSpeechEvent);
     f.event({ ...f.audio("job-2", 1), textStart: 30, textEnd: 50 } as ChatSpeechEvent);
-    expect(f.client.getSnapshot()).toMatchObject({ phase: "failed", message: "语音片段进度异常，已停止朗读。" });
+    expect(f.client.getSnapshot()).toMatchObject({ phase: "failed", notice: { type: "local", code: "invalid-progress" } });
     f.disconnect();
   });
   it("R172 shows text main has settled only once everything received has played", async () => {
@@ -117,7 +169,7 @@ describe("R151 manual speech ownership", () => {
     f.event(f.audio("job-2"));
     finish({ ok: false, code: "stale", message: "旧请求", snapshot: f.current }); await pending;
     expect(f.client.getSnapshot().phase).toBe("preparing");
-    expect(f.client.getSnapshot().message).not.toBe("旧请求");
+    expect(f.client.getSnapshot().notice).toEqual({ type: "local", code: "preparing" });
     expect(f.player.enqueue).toHaveBeenCalledTimes(2);
     expect(f.call.mock.calls.filter(([arg]) => arg.type === "speak").map(([arg]) => arg)).toEqual([
       { type: "speak", chatId: "chat-a", messageId: "answer-a", revision: 3, jobId: "job-1" },
@@ -151,7 +203,7 @@ describe("R151 manual speech ownership", () => {
     f.event({ type: "state", snapshot: { ...f.current, job: { jobId: "job-1", kind: "message", chatId: "chat-a", messageId: "answer-a",
       sourceRevision: 3, status: "synthesized", units: 2, completedUnits: 2 } } });
     f.playback("job-1", "completed");
-    expect(f.client.getSnapshot()).toMatchObject({ phase: "completed", message: "朗读完成" });
+    expect(f.client.getSnapshot()).toMatchObject({ phase: "completed", notice: { type: "local", code: "completed" } });
     expect(f.player.enqueue).toHaveBeenCalledTimes(2); expect(f.player.finish).toHaveBeenCalledWith("job-1");
     expect(f.call).not.toHaveBeenCalledWith({ type: "stop", jobId: "job-1" });
     await f.client.startMessage("chat-a", "answer-a", 3);

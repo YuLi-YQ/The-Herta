@@ -6,6 +6,7 @@ import { ModeTabs } from "./ModeTabs.js";
 import { HertaChat } from "./HertaChat.js";
 import { useChatSpeech } from "../voice/useChatSpeech.js";
 import { useAutoSpeech } from "../voice/useAutoSpeech.js";
+import { chatSpeechNoticeText } from "./ChatSpeechNotice.js";
 import { Icon } from "./Icon.js";
 import { Tooltip } from "./Tooltip/Tooltip.js";
 import welcomePortrait from "../assets/great-herta-welcome-v1.png";
@@ -374,7 +375,7 @@ export function RoundThreeWorkbench(): JSX.Element {
     const unavailable = !speechView.snapshot.availability.available || !!speechView.snapshot.settingsError;
     return { label: speaking ? "停止朗读" : "朗读", speaking, failed,
       disabled: !speaking && (unavailable || settings || chatOpen),
-      title: speaking ? "停止当前朗读" : "朗读这条回复", notice: speaking || failed ? speechView.message : "",
+      title: speaking ? "停止当前朗读" : "朗读这条回复", notice: speaking || failed ? chatSpeechNoticeText(speechView.notice) : "",
       onClick: () => { if (speaking) speech.stop("message"); else if (session.sessionId) void speech.startMessage(session.sessionId, id, 0, "workbench"); } };
   };
   // R161: one top bar for both areas; the chat draws its own controls into

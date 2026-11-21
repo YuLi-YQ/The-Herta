@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { CHAT_SPEECH_EFFECTS, DEFAULT_CHAT_SPEECH_SETTINGS, type ChatSpeechSettings as Preferences } from "../../../shared/chat-speech.js";
 import { useChatSpeech } from "../../voice/useChatSpeech.js";
+import { chatSpeechNoticeText } from "../ChatSpeechNotice.js";
 import { ChatVoiceModelSettings } from "./ChatVoiceModelSettings.js";
 import type { ProviderEditorControl } from "./ProviderSettings.js";
 import { SettingRow } from "./SettingRow.js";
@@ -48,6 +49,7 @@ export function ChatSpeechSettings({ active = true, onControl }: {
     } catch { if (mounted.current) setError("语音状态暂不可用，请重试。"); }
   };
   const preview = view.owner?.kind === "preview", playing = preview && (view.phase === "preparing" || view.phase === "playing");
+  const speechNotice = chatSpeechNoticeText(view.notice);
   const unavailable = !client.supported ? "" : !snapshot ? "正在读取语音状态…" : snapshot.settingsError
     ?? (!snapshot.availability.available ? snapshot.availability.message ?? "语音模型尚未就绪。" : "");
   const voices = snapshot?.voices ?? [];
@@ -101,10 +103,10 @@ export function ChatSpeechSettings({ active = true, onControl }: {
         </button>
       </div>
       {dirty && <p className="settings-note">有未保存修改；保存后可试听。</p>}
-      {preview && view.message && <p role={view.phase === "failed" ? "alert" : "status"}>{view.message}</p>}
+      {preview && speechNotice && <p role={view.phase === "failed" ? "alert" : "status"}>{speechNotice}</p>}
       {notice && <p role="status">{notice}</p>}
       {error && <div role="alert"><p>{error}</p><button type="button" disabled={saving} onClick={() => void reload()}>重新读取并放弃本次修改</button></div>}
-      {!snapshot && view.message && <div role="alert"><p>{view.message}</p><button type="button" onClick={() => void reload()}>重新读取</button></div>}
+      {!snapshot && speechNotice && <div role="alert"><p>{speechNotice}</p><button type="button" onClick={() => void reload()}>重新读取</button></div>}
     </form>
   );
 }
