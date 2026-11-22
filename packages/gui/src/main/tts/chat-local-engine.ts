@@ -2,8 +2,10 @@ import { lstatSync, realpathSync } from "node:fs";
 import { isAbsolute, join, relative } from "node:path";
 import type { ChatSpeechVoice } from "../../shared/chat-speech.js";
 import type { ChatSpeechControllerOptions } from "../chat-speech-controller.js";
-import { createTtsSynthesizer, resolveSherpaEntry } from "./synthesizer.js";
+import type { SealedPackExpectation } from "./sealed-voice-pack.js";
+import { createTtsSynthesizer, type PreparedModel, resolveSherpaEntry } from "./synthesizer.js";
 import { TTS_BUNDLE_ID, TTS_MODEL_FILE, ttsBundleComplete, ttsBundleCompleteAsync } from "./tts-path.js";
+import type { VoicePackRuntime } from "./voice-pack-runtime.js";
 
 /**
  * R180: one model directory and the voices it holds. Every pack is a Kokoro model in the bundle
@@ -40,10 +42,11 @@ export const CHAT_HERTA_PACK: ChatVoicePack = Object.freeze({ id: CHAT_MODEL_ID,
 export const CHAT_GENERIC_PACK: ChatVoicePack = Object.freeze({ id: "kokoro-zh-v1_1", modelFile: "model.onnx", listedWhenMissing: false,
   voices: Object.freeze([Object.freeze({ id: "generic-zh", label: "通用", language: "zh", speakerId: 40 })]) });
 /** A directory a pack may be loaded from. `needsManifest`: a copy the user fetched must carry the
- *  bundle's own `manifest.json`, so its file sizes are checked at every probe. */
+ *  bundle's own `manifest.json`, so its file sizes are checked at every probe. `sealed` (R193): the
+ *  path names a sealed pack file instead (sealed-voice-pack.ts), decrypted for each worker start. */
 export interface ChatVoicePackSource {
   readonly pack: ChatVoicePack;
-  readonly roots: readonly { readonly path: string; readonly needsManifest?: boolean }[];
+  readonly roots: readonly { readonly path: string; readonly needsManifest?: boolean; readonly sealed?: boolean }[];
 }
 /**
  * Where each pack is looked for, first match wins. The Herta voice: the copy the user fetched
@@ -71,6 +74,16 @@ export function chatVoicePackSources(dirs: { readonly builtIn: string; readonly 
  */
 export const CHAT_LEXICON_OVERRIDES = "herta-lexicon-overrides.txt";
 const beside = ["voices.bin", "frontend/tokens.txt", "frontend/lexicon-us-en.txt", "frontend/lexicon-zh.txt", "frontend/phone-zh.fst", "frontend/date-zh.fst", "frontend/number-zh.fst"];
+/**
+ * R193: a sealed copy of a pack must hold the same layout `contained` admits. Once the worker is
+ * ready, the weights are deleted: sherpa has read the model and voices.bin whole by then (in the
+ * R193 Electron probe, readings went on after the deletion). The text frontend is the base model's
+ * public data and stays until the worker exits; whether espeak-ng opens its data again after init
+ * was not tested, so nothing there is deleted early.
+ */
+export function sealedPackLayout(pack: ChatVoicePack): { readonly expect: SealedPackExpectation; readonly scrub: readonly string[] } {
+  return { expect: { pack: pack.id, kind: "kokoro", files: [pack.modelFile, ...beside], dirs: ["frontend/espeak-ng-data"] }, scrub: [pack.modelFile, "voices.bin"] };
+}
 /** Only the application's fixed local model roots are admitted; no renderer path, link or junction. */
 function contained(root: string, modelFile: string, needsManifest: boolean): boolean {
   try {
@@ -95,19 +108,29 @@ function overrideFile(path: string | undefined): string[] {
   try { const stat = lstatSync(path); return stat.isFile() && !stat.isSymbolicLink() && stat.size > 0 && stat.size <= 64 * 1024 ? [path] : []; }
   catch { return []; }
 }
-export function createLocalChatSpeechEngine(options: { packs: readonly ChatVoicePackSource[]; workerPath: string; startDir: string; isPackaged: boolean; resourcesPath: string; lexiconOverrides?: string }) {
-  const sherpaPath = resolveSherpaEntry(options), lexiconOverrides = overrideFile(options.lexiconOverrides);
+/** `sealed` (R193): checks and decrypts sealed pack roots; without it a sealed root is never used. */
+export function createLocalChatSpeechEngine(options: { packs: readonly ChatVoicePackSource[]; workerPath: string; startDir: string; isPackaged: boolean; resourcesPath: string; lexiconOverrides?: string; sealed?: VoicePackRuntime }) {
+  const sherpaPath = resolveSherpaEntry(options), lexiconOverrides = overrideFile(options.lexiconOverrides), runtime = options.sealed;
   let disposed = false;
   // R180: a synthesizer per pack, each with its own worker process; a worker holds one model.
   // Only the pack in use stays loaded: reading with one stops the other's worker (the built-in
   // model alone is some hundred megabytes), so a change of voice pays one model load.
   const units = options.packs.map(({ pack, roots }) => {
     const manifest = new Set(roots.filter(root => root.needsManifest).map(root => root.path));
+    const sealed = new Set(roots.filter(root => root.sealed).map(root => root.path)), layout = sealedPackLayout(pack);
     const admitted = (root: string) => contained(root, pack.modelFile, manifest.has(root));
+    const sealedOk = (root: string) => runtime?.check(root, layout.expect) === true;
+    // A plain root loads in place; a sealed one is decrypted into a fresh directory per worker start.
+    const prepareModel = async (root: string, signal: AbortSignal): Promise<PreparedModel> => {
+      if (!sealed.has(root)) return { root, loaded: () => {}, release: () => {} };
+      if (!runtime) throw new Error("this build reads no sealed voice pack");
+      return runtime.prepare(root, layout.expect, layout.scrub, signal);
+    };
     return { pack, paused: false, synthesizer: createTtsSynthesizer({ modelRoots: roots.map(root => root.path), modelFile: pack.modelFile, effect: "none", workerPath: options.workerPath,
       sherpaPath, enabled: () => true, probeInBackground: true, lexiconOverrides,
-      bundleComplete: root => admitted(root) && ttsBundleComplete(root, pack.modelFile),
-      bundleCompleteAsync: root => chatVoicePackInstalled(root, pack, manifest.has(root)) }) };
+      bundleComplete: root => sealed.has(root) ? sealedOk(root) : admitted(root) && ttsBundleComplete(root, pack.modelFile),
+      bundleCompleteAsync: async root => sealed.has(root) ? sealedOk(root) : chatVoicePackInstalled(root, pack, manifest.has(root)),
+      ...(sealed.size > 0 ? { prepareModel } : {}) }) };
   });
   type Unit = (typeof units)[number];
   const available = (unit: Unit) => !disposed && !unit.paused && unit.synthesizer.available();

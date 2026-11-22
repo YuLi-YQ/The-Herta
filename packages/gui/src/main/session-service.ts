@@ -13,6 +13,7 @@ import { createChatVoiceModelController } from "./chat-voice-model-controller.js
 import { createChatSpeechSettingsStore } from "./chat-speech-settings.js";
 import { workbenchSpeechSource } from "./workbench-speech-source.js";
 import { CHAT_LEXICON_OVERRIDES, chatVoicePackInstalled, chatVoicePackSources, createLocalChatSpeechEngine } from "./tts/chat-local-engine.js";
+import { bundledVoicePackKeys, createVoicePackRuntime } from "./tts/voice-pack-runtime.js";
 import { createChatFileReader } from "./chat-file-import.js";
 import { prepareAttachedImage } from "./prepare-image.js";
 import { createChatFileSaver } from "./chat-file-export.js";
@@ -710,6 +711,15 @@ export function createSessionService(
   const chatBuiltInRoot = install.installed
     ? join(install.resourcesPath, "tts")
     : join(app.getAppPath(), "..", "..", "data", "tts");
+  // R193: a sealed voice pack is decrypted for each worker start into this profile's
+  // voice-runtime directory; the weights go once the worker has loaded them, the directory when
+  // the worker exits. The sweep clears what a crash left: this window's service is the only one
+  // (the single-instance lock is already held), so every other run directory is stale.
+  const voicePacks = createVoicePackRuntime({
+    root: join(app.getPath("userData"), "voice-runtime"),
+    keys: bundledVoicePackKeys(),
+  });
+  void voicePacks.sweep();
   const chatSpeechEngine = createLocalChatSpeechEngine({
     packs: chatVoicePackSources({
       user: voiceModelStoreRoot(app.getPath("userData")),
@@ -720,6 +730,7 @@ export function createSessionService(
       : join(app.getAppPath(), "resources", "tts", CHAT_LEXICON_OVERRIDES),
     workerPath: join(__dirname, "tts-worker.cjs"),
     startDir: app.getAppPath(), isPackaged: install.installed, resourcesPath: install.resourcesPath,
+    sealed: voicePacks,
   });
   const chatSpeech = createChatSpeechController({
     readSource: () => hertaChat.speechSource(),
@@ -2074,6 +2085,9 @@ export function createSessionService(
     chatVoiceModel.dispose();
     chatSpeech.dispose();
     chatSpeechEngine.dispose();
+    // Not awaited: the stopped workers release their directories as they exit, and the next
+    // launch clears whatever is still there.
+    void voicePacks.dispose();
     executablePlugins.dispose();
     activation.release();
     await hertaChat.dispose();

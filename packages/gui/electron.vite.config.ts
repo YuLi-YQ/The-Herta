@@ -4,8 +4,25 @@ import { createRequire } from "node:module";
 import react from "@vitejs/plugin-react";
 import { defineConfig } from "electron-vite";
 import type { Plugin } from "vite";
+import { parseSealedPackKeys } from "./src/main/tts/sealed-voice-pack.js";
 import { isDeadTranscoderAsset } from "./src/shared/dead-transcoder.js";
 import { PRODUCT_PROFILE } from "./src/shared/product-profile.js";
+
+/**
+ * R193: the sealed voice pack keys this build embeds, as the value of
+ * `__HERTA_VOICE_PACK_KEYS__` (read by src/main/tts/voice-pack-runtime.ts).
+ * HERTA_VOICE_PACK_KEYS names the application key file that
+ * `scripts/seal-voice-pack.mjs keygen` writes, kept outside the repository.
+ * Without the variable the build carries no keys and uses no sealed pack. The
+ * build machine's own key file is refused: its signing key must never ship.
+ */
+function voicePackKeysDefine(): string {
+  const file = process.env.HERTA_VOICE_PACK_KEYS;
+  if (file === undefined || file.trim() === "") return "null";
+  const value: unknown = JSON.parse(readFileSync(file, "utf8"));
+  parseSealedPackKeys(value);
+  return JSON.stringify(value);
+}
 
 /**
  * Where the bundle manifest lands. Under out/ (gitignored, and what
@@ -142,6 +159,7 @@ export default defineConfig({
   // app ships NO node_modules and NO native modules. electron + node
   // builtins stay external automatically.
   main: {
+    define: { __HERTA_VOICE_PACK_KEYS__: voicePackKeysDefine() },
     plugins: [
       bundleManifest("main"),
       pluginInterpreter(),

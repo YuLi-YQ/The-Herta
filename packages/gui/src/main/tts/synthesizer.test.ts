@@ -4,6 +4,7 @@ import { runInNewContext } from "node:vm";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import type { PreparedModel, TtsSynthesizerOpts } from "./synthesizer.js";
 
 /** Fake utilityProcess: one child per fork, driven by the test. */
 interface FakeChild {
@@ -811,5 +812,157 @@ describe("R155 chat voice: lexicon overrides and per-unit effect", () => {
     const bare = setup().synth;
     try { void bare.synthesize(REQ); expect(children.at(-1)!.sent[0]).not.toHaveProperty("lexiconOverrides"); }
     finally { bare.dispose(); }
+  });
+});
+
+describe("R193 model preparation before the worker starts", () => {
+  /** A prepareModel the test settles by hand; each directory records when it is loaded and released. */
+  function manualPrep() {
+    const calls: { root: string; signal: AbortSignal; resolve: (model: PreparedModel) => void }[] = [];
+    const events: string[] = [];
+    const prepareModel = (root: string, signal: AbortSignal) =>
+      new Promise<PreparedModel>((resolve) => { calls.push({ root, signal, resolve }); });
+    const model = (name: string): PreparedModel => ({
+      root: `/prepared/${name}`,
+      loaded: () => { events.push(`loaded ${name}`); },
+      release: () => { events.push(`release ${name}`); },
+    });
+    return { calls, events, prepareModel, model };
+  }
+  function setupPrep(prepareModel: TtsSynthesizerOpts["prepareModel"], log: (line: string) => void = () => undefined) {
+    const modelRoot = makeBundle(tmp());
+    const synth = createTtsSynthesizer({ modelRoots: [modelRoot], workerPath: "/fake/tts-worker.cjs", sherpaPath: "/fake/sherpa-onnx.js",
+      enabled: () => true, log, prepareModel });
+    return { synth, modelRoot };
+  }
+  const flush = async () => { for (let i = 0; i < 6; i += 1) await Promise.resolve(); };
+
+  it("forks only once the model is prepared, loads from that directory, and reports it loaded at ready and released at exit", async () => {
+    const prep = manualPrep();
+    const { synth, modelRoot } = setupPrep(prep.prepareModel);
+    const p = synth.synthesize(REQ);
+    await flush();
+    expect(children).toHaveLength(0);
+    expect(prep.calls.map((call) => call.root)).toEqual([modelRoot]);
+    expect(synth.status().running).toBe(true);
+    prep.calls[0]!.resolve(prep.model("a"));
+    await flush();
+    expect(children).toHaveLength(1);
+    const child = children[0]!;
+    expect(child.sent[0]).toMatchObject({ type: "init", modelRoot: "/prepared/a" });
+    expect(prep.events).toEqual([]);
+    ready();
+    await flush();
+    expect(prep.events).toEqual(["loaded a"]);
+    const request = child.sent[1] as { type: string; id: number };
+    expect(request.type).toBe("synth");
+    child.emit({ type: "audio", id: request.id, samples: new Int16Array([1]), sampleRate: 24000, durationMs: 1 });
+    await expect(p).resolves.toMatchObject({ sampleRate: 24000 });
+    synth.stopWorker();
+    // Released when the worker has gone, not when it was asked to.
+    expect(prep.events).toEqual(["loaded a"]);
+    child.exit(0);
+    expect(prep.events).toEqual(["loaded a", "release a"]);
+    expect(prep.calls[0]!.signal.aborted).toBe(false);
+    const next = synth.synthesize({ ...REQ, seq: 1 });
+    await flush();
+    expect(prep.calls).toHaveLength(2);
+    synth.dispose();
+    expect(prep.calls[1]!.signal.aborted).toBe(true);
+    await expect(next).resolves.toBeNull();
+  });
+
+  it("a stop during preparation aborts it, forks nothing, and hands a late directory straight back", async () => {
+    const prep = manualPrep();
+    const { synth } = setupPrep(prep.prepareModel);
+    synth.warm();
+    await flush();
+    expect(synth.status().running).toBe(true);
+    synth.stopWorker();
+    expect(prep.calls[0]!.signal.aborted).toBe(true);
+    expect(synth.status().running).toBe(false);
+    prep.calls[0]!.resolve(prep.model("late"));
+    await flush();
+    expect(children).toHaveLength(0);
+    expect(prep.events).toEqual(["release late"]);
+    // A stop is not a failure: the next request prepares again.
+    expect(synth.available()).toBe(true);
+    const p = synth.synthesize(REQ);
+    await flush();
+    prep.calls[1]!.resolve(prep.model("b"));
+    await flush();
+    expect(children).toHaveLength(1);
+    synth.dispose();
+    await expect(p).resolves.toBeNull();
+    children[0]!.exit(0);
+    expect(prep.events).toEqual(["release late", "release b"]);
+  });
+
+  it("a failed preparation is a failed start: the request types unvoiced and the restart budget still ends it", async () => {
+    const logs: string[] = [];
+    const prepareModel = vi.fn(async (): Promise<PreparedModel> => { throw new Error("sealed voice pack: changed after signing"); });
+    const { synth } = setupPrep(prepareModel, (line) => logs.push(line));
+    for (let i = 0; i < 3; i += 1) {
+      await expect(synth.synthesize({ ...REQ, seq: i })).resolves.toBeNull();
+      await flush();
+    }
+    expect(prepareModel).toHaveBeenCalledTimes(3);
+    expect(children).toHaveLength(0);
+    expect(synth.available()).toBe(false);
+    expect(synth.status().failed).toBe(true);
+    expect(logs).toContain("model preparation failed: sealed voice pack: changed after signing");
+  });
+
+  it("the init deadline covers the preparation: one that never finishes is aborted and counted", async () => {
+    vi.useFakeTimers();
+    const prep = manualPrep();
+    const { synth } = setupPrep(prep.prepareModel);
+    const p = synth.synthesize(REQ);
+    await vi.advanceTimersByTimeAsync(45_000);
+    await expect(p).resolves.toBeNull();
+    expect(prep.calls[0]!.signal.aborted).toBe(true);
+    prep.calls[0]!.resolve(prep.model("late"));
+    await vi.advanceTimersByTimeAsync(0);
+    expect(children).toHaveLength(0);
+    expect(prep.events).toEqual(["release late"]);
+    expect(synth.status().running).toBe(false);
+  });
+
+  it("a worker that exits after ready releases its directory, and the next request prepares a new one", async () => {
+    const prep = manualPrep();
+    const { synth } = setupPrep(prep.prepareModel);
+    const p = synth.synthesize(REQ);
+    await flush();
+    prep.calls[0]!.resolve(prep.model("a"));
+    await flush();
+    ready();
+    await flush();
+    children[0]!.exit(1);
+    await expect(p).resolves.toBeNull();
+    expect(prep.events).toEqual(["loaded a", "release a"]);
+    const next = synth.synthesize({ ...REQ, seq: 1 });
+    await flush();
+    expect(prep.calls).toHaveLength(2);
+    synth.dispose();
+    await expect(next).resolves.toBeNull();
+  });
+
+  it("a bundle that changes during preparation stops that start", async () => {
+    const prep = manualPrep();
+    const first = makeBundle(tmp());
+    const second = makeBundle(tmp());
+    let complete = new Set([first, second]);
+    const synth = createTtsSynthesizer({ modelRoots: [first, second], bundleComplete: (root) => complete.has(root),
+      workerPath: "/fake/tts-worker.cjs", sherpaPath: "/fake/sherpa-onnx.js", enabled: () => true, log: () => undefined, prepareModel: prep.prepareModel });
+    synth.warm();
+    await flush();
+    complete = new Set([second]);
+    expect(synth.refreshBundle()).toBe(true);
+    expect(prep.calls[0]!.signal.aborted).toBe(true);
+    expect(synth.status().modelRoot).toBe(second);
+    synth.warm();
+    await flush();
+    expect(prep.calls[1]!.root).toBe(second);
+    synth.dispose();
   });
 });

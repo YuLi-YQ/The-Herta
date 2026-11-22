@@ -349,3 +349,58 @@ it("R183 refresh re-admits a built-in fallback or reports a missing pack, withou
   } finally { chat.dispose(); }
   expect(chat.refreshPack(CHAT_HERTA_PACK.id)).toBe(false);
 });
+
+/** R193: a stand-in for the sealed pack runtime (voice-pack-runtime.ts has its own tests). */
+function sealedRuntime(root: string, admit = true) {
+  const model = { root: join(root, "prepared"), loaded: vi.fn(), release: vi.fn() };
+  return { model, runtime: { enabled: true, check: vi.fn((_file: string, _expected: unknown) => admit),
+    prepare: vi.fn(async (_file: string, _expected: unknown, _scrub: readonly string[], _signal: AbortSignal) => model), sweep: vi.fn(), dispose: vi.fn() } };
+}
+
+it("R193 admits a sealed root only through the runtime's check and decrypts it for each worker start", async () => {
+  const root = tmp(), file = join(root, "kokoro-zh-v1_1.hvpack"), plain = bundle(join(root, "plain"), "model.onnx");
+  writeFileSync(file, "sealed");
+  const { model, runtime } = sealedRuntime(root);
+  const chat = createLocalChatSpeechEngine({ packs: [{ pack: CHAT_GENERIC_PACK, roots: [{ path: file, sealed: true }, { path: plain }] }],
+    workerPath: "/fake/tts-worker.cjs", startDir: root, isPackaged: true, resourcesPath: root, sealed: runtime });
+  try {
+    const opts = made.at(-1)!;
+    const layout = { pack: "kokoro-zh-v1_1", kind: "kokoro", files: ["model.onnx", "voices.bin", "frontend/tokens.txt", "frontend/lexicon-us-en.txt",
+      "frontend/lexicon-zh.txt", "frontend/phone-zh.fst", "frontend/date-zh.fst", "frontend/number-zh.fst"], dirs: ["frontend/espeak-ng-data"] };
+    expect(opts.bundleComplete!(file)).toBe(true);
+    expect(await opts.bundleCompleteAsync!(file)).toBe(true);
+    expect(runtime.check).toHaveBeenCalledWith(file, layout);
+    // The plain root next to it keeps the directory checks.
+    expect(opts.bundleComplete!(plain)).toBe(true);
+    expect(runtime.check).toHaveBeenCalledTimes(2);
+    const signal = new AbortController().signal;
+    await expect(opts.prepareModel!(file, signal)).resolves.toBe(model);
+    expect(runtime.prepare).toHaveBeenCalledWith(file, layout, ["model.onnx", "voices.bin"], signal);
+    const inPlace = await opts.prepareModel!(plain, signal);
+    expect(inPlace.root).toBe(plain);
+    inPlace.loaded(); inPlace.release();
+    expect(runtime.prepare).toHaveBeenCalledOnce();
+    runtime.check.mockReturnValue(false);
+    expect(opts.bundleComplete!(file)).toBe(false);
+  } finally { chat.dispose(); }
+});
+
+it("R193 never loads a sealed root without a runtime, and adds no preparation step to plain packs", async () => {
+  const root = tmp(), file = join(root, "kokoro-zh-v1_1.hvpack");
+  writeFileSync(file, "sealed");
+  const chat = createLocalChatSpeechEngine({ packs: [{ pack: CHAT_GENERIC_PACK, roots: [{ path: file, sealed: true }] }],
+    workerPath: "/fake/tts-worker.cjs", startDir: root, isPackaged: true, resourcesPath: root });
+  try {
+    const opts = made.at(-1)!;
+    expect(opts.bundleComplete!(file)).toBe(false);
+    expect(await opts.bundleCompleteAsync!(file)).toBe(false);
+    await expect(opts.prepareModel!(file, new AbortController().signal)).rejects.toThrow("reads no sealed voice pack");
+  } finally { chat.dispose(); }
+  const { runtime } = sealedRuntime(root);
+  engine(join(root, "bundle")).dispose();
+  expect(made.at(-1)!.prepareModel).toBeUndefined();
+  createLocalChatSpeechEngine({ packs: [{ pack: CHAT_HERTA_PACK, roots: [{ path: join(root, "bundle") }] }], workerPath: "/fake/tts-worker.cjs",
+    startDir: root, isPackaged: true, resourcesPath: root, sealed: runtime }).dispose();
+  expect(made.at(-1)!.prepareModel).toBeUndefined();
+  expect(runtime.check).not.toHaveBeenCalled();
+});

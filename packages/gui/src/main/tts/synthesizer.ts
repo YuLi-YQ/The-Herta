@@ -94,6 +94,15 @@ interface Pending {
   readonly utteranceId: string;
 }
 
+/** R193: the directory one worker start loads from. */
+export interface PreparedModel {
+  readonly root: string;
+  /** That worker reported ready (it has read its model). */
+  loaded(): void;
+  /** That worker has exited, or never started. */
+  release(): void;
+}
+
 export interface TtsSynthesizerOpts {
   /** Trusted adapter validation for a different licensed bundle layout. */
   readonly bundleComplete?: (root: string) => boolean;
@@ -132,6 +141,14 @@ export interface TtsSynthesizerOpts {
    *  line, seconds later). A `refreshBundle()` meanwhile wins over it.
    *  Default false: probe now. */
   readonly probeInBackground?: boolean;
+  /** R193: turns the probed root into the directory a worker loads, once per
+   *  worker start — a sealed pack is decrypted into a fresh directory here.
+   *  It runs inside the init deadline, a rejection counts as a failed start,
+   *  and stopping the start aborts `signal`. Default: the root itself. */
+  readonly prepareModel?: (
+    root: string,
+    signal: AbortSignal,
+  ) => Promise<PreparedModel>;
 }
 
 export interface TtsSynthesizer extends SpeechSynthesizer {
@@ -200,6 +217,9 @@ export function createTtsSynthesizer(opts: TtsSynthesizerOpts): TtsSynthesizer {
   let workerGeneration = 0;
   let workerSpeakers: number | null = null;
   let stopInitialization: (() => void) | null = null;
+  /** The generation whose model is being prepared (R193): a start in that
+   *  phase has no worker yet but counts as running, so a stop reaches it. */
+  let preparing: number | null = null;
   let restarts = 0;
   let failed = !modelKindOk;
   let disposed = false;
@@ -309,12 +329,15 @@ export function createTtsSynthesizer(opts: TtsSynthesizerOpts): TtsSynthesizer {
     const generation = ++workerGeneration;
     const starting = new Promise<void>((resolve, reject) => {
       let settled = false;
+      // R193: stopping the start also stops a model preparation under way.
+      const preparation = new AbortController();
       // The model load's own deadline (see INIT_TIMEOUT_MS): a worker that
       // neither answers nor exits is torn down by the catch below and
-      // counted like a failed start.
+      // counted like a failed start. A preparation runs inside it too.
       const initDeadline = setTimeout(() => {
         if (settled) return;
         settled = true;
+        preparation.abort();
         log(`worker did not become ready within ${INIT_TIMEOUT_MS} ms`);
         reject(new Error("worker init timed out"));
       }, INIT_TIMEOUT_MS);
@@ -322,105 +345,148 @@ export function createTtsSynthesizer(opts: TtsSynthesizerOpts): TtsSynthesizer {
         if (settled) return;
         settled = true;
         clearTimeout(initDeadline);
+        preparation.abort();
         reject(new Error("worker stopped during init"));
       };
-      const child = utilityProcess.fork(opts.workerPath, [], {
-        serviceName: "herta-tts",
-        stdio: "ignore",
-        env: {
-          ...process.env,
-          // macOS/Linux prebuilts co-locate their shared libraries with the
-          // .node. The addon's own loader resolves them by rpath in the
-          // normal case; these are the documented fallback for builds where
-          // it does not (see sherpa-onnx-node/addon.js's error text).
-          ...(opts.sherpaPath !== null
-            ? libraryPathEnv(nativeLibraryDir(opts.sherpaPath))
-            : {}),
-        },
-      });
-      worker = child;
-      child.on("message", (msg: WorkerMessage) => {
-        if (worker !== child || workerGeneration !== generation) return;
-        if (msg.type === "ready") {
-          if (!settled) {
-            settled = true;
-            clearTimeout(initDeadline);
-            stopInitialization = null;
-            if (!Number.isInteger(msg.sampleRate) || msg.sampleRate < 8000 || msg.sampleRate > 48000
-              || !Number.isInteger(msg.numSpeakers) || msg.numSpeakers < 1 || msg.numSpeakers > 4096) {
-              reject(new Error("invalid TTS model metadata"));
-              return;
+      const fork = (model: PreparedModel): void => {
+        const child = utilityProcess.fork(opts.workerPath, [], {
+          serviceName: "herta-tts",
+          stdio: "ignore",
+          env: {
+            ...process.env,
+            // macOS/Linux prebuilts co-locate their shared libraries with the
+            // .node. The addon's own loader resolves them by rpath in the
+            // normal case; these are the documented fallback for builds where
+            // it does not (see sherpa-onnx-node/addon.js's error text).
+            ...(opts.sherpaPath !== null
+              ? libraryPathEnv(nativeLibraryDir(opts.sherpaPath))
+              : {}),
+          },
+        });
+        worker = child;
+        child.on("message", (msg: WorkerMessage) => {
+          if (worker !== child || workerGeneration !== generation) return;
+          if (msg.type === "ready") {
+            if (!settled) {
+              settled = true;
+              clearTimeout(initDeadline);
+              stopInitialization = null;
+              if (!Number.isInteger(msg.sampleRate) || msg.sampleRate < 8000 || msg.sampleRate > 48000
+                || !Number.isInteger(msg.numSpeakers) || msg.numSpeakers < 1 || msg.numSpeakers > 4096) {
+                reject(new Error("invalid TTS model metadata"));
+                return;
+              }
+              workerSpeakers = msg.numSpeakers;
+              model.loaded();
+              log(
+                `worker ready (sampleRate ${msg.sampleRate}, effect ${msg.effect ?? "none"})`,
+              );
+              resolve();
             }
-            workerSpeakers = msg.numSpeakers;
-            log(
-              `worker ready (sampleRate ${msg.sampleRate}, effect ${msg.effect ?? "none"})`,
-            );
-            resolve();
-          }
-          return;
-        }
-        if (msg.type === "initError") {
-          log(`worker init failed: ${msg.message}`);
-          if (!settled) {
-            settled = true;
-            clearTimeout(initDeadline);
-            stopInitialization = null;
-            reject(new Error(msg.message));
-          }
-          return;
-        }
-        if (msg.type === "audio") {
-          const p = pending.get(msg.id);
-          // A cancel that landed while this synthesized: discard the audio.
-          if (p !== undefined && cancelledUtterances.has(p.utteranceId)) {
-            settle(msg.id, null);
             return;
           }
-          settle(msg.id, {
-            samples: msg.samples,
-            sampleRate: msg.sampleRate,
-            durationMs: msg.durationMs,
-          });
-          return;
-        }
-        if (msg.type === "synthError") {
-          if (msg.cancelled !== true && msg.message !== undefined) {
-            log(`synthesis failed: ${msg.message}`);
+          if (msg.type === "initError") {
+            log(`worker init failed: ${msg.message}`);
+            if (!settled) {
+              settled = true;
+              clearTimeout(initDeadline);
+              stopInitialization = null;
+              reject(new Error(msg.message));
+            }
+            return;
           }
-          settle(msg.id, null);
-        }
-      });
-      child.on("exit", (code) => {
-        // Ours, or one `teardown` already let go of (a stop, a bundle
-        // change, a dispose — none of which is a failure).
-        const ours = worker === child;
-        if (ours) {
-          worker = null;
-          workerSpeakers = null;
-          ready = null;
-          stopInitialization = null;
-          rejectAll();
-        }
-        if (disposed) return;
-        log(`worker exited (code ${code})`);
-        if (!settled) {
+          if (msg.type === "audio") {
+            const p = pending.get(msg.id);
+            // A cancel that landed while this synthesized: discard the audio.
+            if (p !== undefined && cancelledUtterances.has(p.utteranceId)) {
+              settle(msg.id, null);
+              return;
+            }
+            settle(msg.id, {
+              samples: msg.samples,
+              sampleRate: msg.sampleRate,
+              durationMs: msg.durationMs,
+            });
+            return;
+          }
+          if (msg.type === "synthError") {
+            if (msg.cancelled !== true && msg.message !== undefined) {
+              log(`synthesis failed: ${msg.message}`);
+            }
+            settle(msg.id, null);
+          }
+        });
+        child.on("exit", (code) => {
+          // The worker no longer holds its model directory, whoever stopped it.
+          model.release();
+          // Ours, or one `teardown` already let go of (a stop, a bundle
+          // change, a dispose — none of which is a failure).
+          const ours = worker === child;
+          if (ours) {
+            worker = null;
+            workerSpeakers = null;
+            ready = null;
+            stopInitialization = null;
+            rejectAll();
+          }
+          if (disposed) return;
+          log(`worker exited (code ${code})`);
+          if (!settled) {
+            settled = true;
+            clearTimeout(initDeadline);
+            reject(new Error(`worker exited during init (code ${code})`));
+            return; // counted by the start's catch below
+          }
+          // A crash AFTER a successful start — the addon died on a sentence.
+          if (ours) countFailure("worker crashes");
+        });
+        child.postMessage({
+          type: "init",
+          modelRoot: model.root,
+          modelFile: opts.modelFile ?? TTS_MODEL_FILE,
+          modelKind,
+          effect: opts.effect ?? TTS_EFFECT,
+          ...(opts.lexiconOverrides?.length ? { lexiconOverrides: [...opts.lexiconOverrides] } : {}),
+          sherpaPath: opts.sherpaPath,
+        });
+      };
+      if (opts.prepareModel === undefined) {
+        fork({ root: modelRoot, loaded: () => {}, release: () => {} });
+        return;
+      }
+      // R193: the model directory first (a sealed pack is decrypted here).
+      // A preparation that finishes after its start was stopped, timed out or
+      // replaced hands its directory straight back.
+      preparing = generation;
+      opts.prepareModel(modelRoot, preparation.signal).then(
+        (model) => {
+          if (preparing === generation) preparing = null;
+          if (settled || disposed || workerGeneration !== generation) {
+            model.release();
+            return;
+          }
+          try {
+            fork(model);
+          } catch (error) {
+            model.release();
+            settled = true;
+            clearTimeout(initDeadline);
+            stopInitialization = null;
+            reject(error instanceof Error ? error : new Error(String(error)));
+          }
+        },
+        (error: unknown) => {
+          if (preparing === generation) preparing = null;
+          if (settled) return;
           settled = true;
           clearTimeout(initDeadline);
-          reject(new Error(`worker exited during init (code ${code})`));
-          return; // counted by the start's catch below
-        }
-        // A crash AFTER a successful start — the addon died on a sentence.
-        if (ours) countFailure("worker crashes");
-      });
-      child.postMessage({
-        type: "init",
-        modelRoot,
-        modelFile: opts.modelFile ?? TTS_MODEL_FILE,
-        modelKind,
-        effect: opts.effect ?? TTS_EFFECT,
-        ...(opts.lexiconOverrides?.length ? { lexiconOverrides: [...opts.lexiconOverrides] } : {}),
-        sherpaPath: opts.sherpaPath,
-      });
+          stopInitialization = null;
+          log(
+            `model preparation failed: ${error instanceof Error ? error.message : String(error)}`,
+          );
+          reject(error instanceof Error ? error : new Error(String(error)));
+        },
+      );
     });
     // A failed start counts against the restart budget and clears `ready`
     // so the next request may try again (up to MAX_RESTARTS).
@@ -529,7 +595,10 @@ export function createTtsSynthesizer(opts: TtsSynthesizerOpts): TtsSynthesizer {
     refreshBundle(): boolean {
       probeSeq += 1;
       const next = firstComplete();
-      if (next !== activeRoot && worker !== null) {
+      if (
+        next !== activeRoot &&
+        (worker !== null || preparing === workerGeneration)
+      ) {
         // The worker holds the OLD root's files open; a bundle that moved
         // or went away must not keep answering from a stale process.
         rejectAll();
@@ -546,7 +615,7 @@ export function createTtsSynthesizer(opts: TtsSynthesizerOpts): TtsSynthesizer {
         runtime: runtimeOk,
         enabled: opts.enabled(),
         failed,
-        running: worker !== null,
+        running: worker !== null || preparing === workerGeneration,
         modelRoot: activeRoot,
       };
     },

@@ -55,6 +55,20 @@ powershell.exe -NoProfile -ExecutionPolicy Bypass -File .\scripts\pnpm.ps1 --fil
 
 基础模型和前端的许可、角色声音来源及使用范围分别记录。语音构建的 [NOTICE](../packages/gui/resources/licenses/chat-voice-NOTICE.txt) 说明其个人非商业用途；代码 MIT 不同时授予角色声音权利。上游 Release 还列出了基础模型、前端及 eSpeak NG 数据的来源。
 
+## 加密音色包（构建端，尚未随任何构建提供）
+
+为将来随安装包提供的默认音色准备了加密音色包格式：单个 `.hvpack` 文件，用 AES-256-GCM 加密模型目录内的每个文件，并由构建端的 Ed25519 密钥签名。目前没有任何构建包含加密音色包。
+
+```powershell
+node packages/gui/scripts/seal-voice-pack.mjs keygen <仓库外的目录>
+node packages/gui/scripts/seal-voice-pack.mjs seal <模型目录> <输出.hvpack> --keys <voice-pack-keys.build.json> --pack <id> --kind kokoro
+node packages/gui/scripts/seal-voice-pack.mjs check <输出.hvpack> --keys <voice-pack-keys.app.json> --pack <id> --kind kokoro --decrypt
+```
+
+`keygen` 只接受仓库外的目录。构建时把环境变量 `HERTA_VOICE_PACK_KEYS` 指向 `voice-pack-keys.app.json`；含签名私钥的 `build` 文件会被构建拒绝。不设置该变量的构建不带密钥，也不会读取加密音色包。
+
+应用每次启动语音进程时，先校验签名，再把音色包解密到个人资料下的 `voice-runtime` 目录，同时逐个核对每个文件。模型加载后立即删除权重文件，语音进程退出后删除整个目录；异常退出留下的目录在下次启动时清理。应用本身持有解密所需的密钥，所以这只是防止安装文件里出现明文模型、方便核验来源，不是防复制手段。
+
 ## 当前边界
 
 词组覆盖是局部读音修正，不是完整的中文多音字、跨词变调或情感韵律模型。长回复也受文本、分段、音频体积和时间限制。保留这些限制与明确失败状态，不将成功生成音频当作任意文本读音或听感已通过。
