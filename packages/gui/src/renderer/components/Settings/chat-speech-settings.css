@@ -17,6 +17,14 @@
 .chat-voice-model-details { margin: 6px 0 10px; }
 .chat-voice-model-details .herta-fold-body { padding: 4px 0 0; }
 .chat-voice-model-details p { overflow-wrap: anywhere; }
+/* R194: the optional external service, a form of its own under the page's buttons. */
+.chat-speech-service { margin-top: 18px; }
+.chat-speech-service-fold .herta-fold-body { padding: 4px 0 0; }
+.chat-speech-service p { overflow-wrap: anywhere; }
+.chat-speech-service-field { display: flex; flex-direction: column; gap: 5px; margin: 12px 0; }
+.chat-speech-service-field input { min-height: 36px; width: 100%; padding: 6px 10px; border: 1px solid var(--herta-control); border-radius: 6px; background: var(--herta-sidebar); color: var(--herta-text); font: inherit; box-sizing: border-box; }
+.chat-speech-service-field input:disabled { color: var(--herta-secondary); }
+.chat-speech-service-field > small { color: var(--herta-muted); font-size: 12px; overflow-wrap: anywhere; }
 @media (max-width: 600px) {
   .chat-speech-settings .settings-row { align-items: start; }
   .chat-speech-settings .settings-row-text { min-width: 0; }

@@ -9,6 +9,11 @@ import { createPlanCommands } from "./plan-commands.js";
 import { createCompactCommands } from "./compact-commands.js";
 import { createHertaChat } from "./herta-chat.js";
 import { createChatSpeechController } from "./chat-speech-controller.js";
+import {
+  createChatSpeechService,
+  loadSpeechEffect,
+  withChatSpeechService,
+} from "./chat-speech-service.js";
 import { createChatVoiceModelController } from "./chat-voice-model-controller.js";
 import { createChatSpeechSettingsStore } from "./chat-speech-settings.js";
 import { workbenchSpeechSource } from "./workbench-speech-source.js";
@@ -54,6 +59,7 @@ import {
   dialog,
   ipcMain,
   net,
+  safeStorage,
   type WebContents,
 } from "electron";
 import { CMD, EVT } from "../preload/channels.js";
@@ -91,7 +97,11 @@ import {
 } from "./attention.js";
 import { createElectronAttentionHost } from "./attention-electron.js";
 import { installMode } from "./install-mode.js";
-import { readMiniMaxKeyPlain, readMiniMaxPlanKeyPlain } from "./key-store.js";
+import {
+  encryptionProtects,
+  readMiniMaxKeyPlain,
+  readMiniMaxPlanKeyPlain,
+} from "./key-store.js";
 import { safeProviderFailure } from "./provider-errors.js";
 import { migrateLegacyProvider } from "./provider-migration.js";
 import {
@@ -732,13 +742,31 @@ export function createSessionService(
     startDir: app.getAppPath(), isPackaged: install.installed, resourcesPath: install.resourcesPath,
     sealed: voicePacks,
   });
+  // R194: an external speech service the user may set up. It reads only when picked as the voice;
+  // its key is encrypted by the OS and never leaves main. Requests go through Chromium like the
+  // model providers' (system proxy and trust store).
+  const speechService = createChatSpeechService({
+    file: join(app.getPath("userData"), "chat-speech-service.json"),
+    secrets: {
+      protects: () => encryptionProtects(),
+      encrypt: (text) => safeStorage.encryptString(text),
+      decrypt: (data) => safeStorage.decryptString(data),
+    },
+    fetch: (url, init) => net.fetch(url, init),
+    effect: loadSpeechEffect(join(__dirname, "comm-channel-effect.cjs")),
+    changed: () => chatSpeech.modelsChanged(),
+  });
+  const chatSpeechVoices = withChatSpeechService(
+    chatSpeechEngine,
+    speechService,
+  );
   const chatSpeech = createChatSpeechController({
     readSource: () => hertaChat.speechSource(),
     readWorkbenchSource: () => workbenchSpeechSource(host?.activeSession ?? null),
     readSettings: chatSpeechSettings.read,
     writeSettings: chatSpeechSettings.write,
-    voices: chatSpeechEngine.voices,
-    engine: chatSpeechEngine.engine,
+    voices: chatSpeechVoices.voices,
+    engine: chatSpeechVoices.engine,
     emit: event => { if (!wc.isDestroyed()) wc.send(EVT.chatSpeech, event); },
   });
   const management = createWorkbenchManagement({
@@ -1028,6 +1056,9 @@ export function createSessionService(
     handle("herta-chat:image", (_event, chatId, messageId, index) => hertaChat.readImage(chatId, messageId, index));
     handle(CMD.chatSpeech, (_event, input) => chatSpeech.request(input));
     handle(CMD.chatVoiceModel, (_event, input) => chatVoiceModel.request(input));
+    handle(CMD.chatSpeechService, (_event, input) =>
+      speechService.request(input),
+    );
     handle("herta-chat:snapshot", () => { chatSpeech.sourceChanged(); return hertaChat.snapshot(); });
     handle("herta-chat:send", (_event, input) => { chatSpeech.cancel(); void chatSpeech.warm(); return hertaChat.send(input); });
     handle("herta-chat:stop", () => { chatSpeech.cancel(); return hertaChat.stop(); });
@@ -2084,6 +2115,7 @@ export function createSessionService(
     pendingStaging.clear();
     chatVoiceModel.dispose();
     chatSpeech.dispose();
+    speechService.dispose();
     chatSpeechEngine.dispose();
     // Not awaited: the stopped workers release their directories as they exit, and the next
     // launch clears whatever is still there.

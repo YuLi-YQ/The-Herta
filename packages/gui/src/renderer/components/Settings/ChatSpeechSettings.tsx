@@ -2,6 +2,7 @@ import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react
 import { CHAT_SPEECH_EFFECTS, DEFAULT_CHAT_SPEECH_SETTINGS, type ChatSpeechSettings as Preferences } from "../../../shared/chat-speech.js";
 import { useChatSpeech } from "../../voice/useChatSpeech.js";
 import { chatSpeechNoticeText } from "../ChatSpeechNotice.js";
+import { type ChatSpeechServiceControl, ChatSpeechServiceSettings } from "./ChatSpeechServiceSettings.js";
 import { ChatVoiceModelSettings } from "./ChatVoiceModelSettings.js";
 import type { ProviderEditorControl } from "./ProviderSettings.js";
 import { SettingRow } from "./SettingRow.js";
@@ -17,6 +18,7 @@ export function ChatSpeechSettings({ active = true, onControl }: {
   const [base, setBase] = useState<{ revision: number; value: Preferences } | null>(null);
   const [draft, setDraft] = useState<Preferences>({ ...DEFAULT_CHAT_SPEECH_SETTINGS });
   const [saving, setSaving] = useState(false), [notice, setNotice] = useState(""), [error, setError] = useState("");
+  const [service, setService] = useState<ChatSpeechServiceControl>({ dirty: false, busy: false, save: async () => true });
   const mounted = useRef(true);
   const dirty = !!base && JSON.stringify(draft) !== JSON.stringify(base.value);
   useEffect(() => { mounted.current = true; return () => { mounted.current = false; }; }, []);
@@ -38,7 +40,10 @@ export function ChatSpeechSettings({ active = true, onControl }: {
     } catch { if (mounted.current) setError("语音设置未保存，请重试。"); return false; }
     finally { if (mounted.current) setSaving(false); }
   }, [base, saving, client, draft]);
-  useEffect(() => { onControl?.({ dirty, busy: saving, save }); }, [onControl, dirty, saving, save]);
+  // R194: the service form below is part of this page: leaving guards and saves both, the service
+  // first, since a voice choice may name the service being saved.
+  const saveAll = useCallback(async () => (!service.dirty || await service.save()) && (!dirty || await save()), [service, dirty, save]);
+  useEffect(() => { onControl?.({ dirty: dirty || service.dirty, busy: saving || service.busy, save: saveAll }); }, [onControl, dirty, saving, service, saveAll]);
   useEffect(() => () => onControl?.({ dirty: false, busy: false, save: async () => true }), [onControl]);
   const edit = (change: Partial<Preferences>) => { setDraft(current => ({ ...current, ...change })); setNotice(""); setError(""); };
   const reload = async () => {
@@ -58,9 +63,12 @@ export function ChatSpeechSettings({ active = true, onControl }: {
   const standIn = snapshot?.settings.enabled ? voices.find(voice => voice.id === snapshot.fallbackVoiceId) : undefined;
   const savedVoice = voices.find(voice => voice.id === snapshot?.settings.voiceId);
   const standInNote = standIn ? `${savedVoice ? `“${savedVoice.label}”音色${savedVoice.installed === true ? "暂不可用" : "尚未安装"}` : "已保存的音色不可用"}，暂时用“${standIn.label}”朗读；已保存的选择不变。` : "";
+  // R194: a service voice is only ever the user's own pick, never a default or a stand-in.
+  const chosenRemote = voices.find(voice => voice.id === draft.voiceId && voice.remote);
+  const firstLocal = (voices.find(voice => voice.available !== false && !voice.remote) ?? voices.find(voice => !voice.remote))?.id ?? "";
   const disabled = !base || saving || !client.supported;
   const canPreview = !!snapshot?.settings.enabled && snapshot.settings.volume > 0 && snapshot.availability.available && !snapshot.settingsError && !dirty && !saving;
-  return (
+  return (<>
     <form className="chat-speech-settings" onSubmit={event => { event.preventDefault(); void save(); }}>
       {/* R164: one card of rows; the intro moved to the switch's "?". Why
           the voice cannot play yet stays above the rows, in words. */}
@@ -69,7 +77,7 @@ export function ChatSpeechSettings({ active = true, onControl }: {
       <SettingRow title="朗读黑塔回复" description="新回复自动朗读，文字跟随语音逐步显示。"
         hint="默认开启。工作台与聊天中的黑塔正文会朗读；执行器、差分协助处理器、思考和代码不朗读。旧回复可手动重听，停止朗读会显示完整正文。"
         control={<Toggle ariaLabel="朗读黑塔回复" checked={draft.enabled} disabled={disabled || !voices.length}
-          onChange={enabled => edit({ enabled, voiceId: draft.voiceId || (voices.find(voice => voice.available !== false) ?? voices[0])?.id || "" })} />} />
+          onChange={enabled => edit({ enabled, voiceId: draft.voiceId || firstLocal })} />} />
       <SettingRow title="音色" controlId="chat-speech-voice" control={
         <select id="chat-speech-voice" value={knownVoice ? draft.voiceId : ""} disabled={disabled || !voices.length}
           onChange={event => edit({ voiceId: event.target.value })}>
@@ -77,6 +85,7 @@ export function ChatSpeechSettings({ active = true, onControl }: {
           {voices.map(voice => <option key={voice.id} value={voice.id} disabled={voice.available === false}>{voice.label}{voice.language ? ` · ${voice.language}` : ""}{voice.available === false ? voice.installed === true ? "（不可用）" : "（未安装）" : ""}</option>)}
         </select>} />
       {standInNote && <p className="settings-note" role="status">{standInNote}</p>}
+      {chosenRemote && <p className="settings-note">选用“{chosenRemote.label}”时，要朗读的黑塔正文会逐句发送到这个服务；它出错时不会改用本机音色。</p>}
       <ChatVoiceModelSettings />
       <SettingRow title="音效" controlId="chat-speech-effect" control={
         <select id="chat-speech-effect" value={draft.effect} disabled={disabled}
@@ -108,5 +117,7 @@ export function ChatSpeechSettings({ active = true, onControl }: {
       {error && <div role="alert"><p>{error}</p><button type="button" disabled={saving} onClick={() => void reload()}>重新读取并放弃本次修改</button></div>}
       {!snapshot && speechNotice && <div role="alert"><p>{speechNotice}</p><button type="button" onClick={() => void reload()}>重新读取</button></div>}
     </form>
-  );
+    {/* Its own form: Enter in its fields saves the service, not the page above. */}
+    <ChatSpeechServiceSettings onControl={setService} />
+  </>);
 }

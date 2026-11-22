@@ -17,6 +17,7 @@ const bridge: HertaBridge = {
   chatVoiceModel: (request) => ipcRenderer.invoke(CMD.chatVoiceModel, request),
   onChatVoiceModel: (cb) => subscribe(EVT.chatVoiceModel, cb),
   chatSpeech: (request) => ipcRenderer.invoke(CMD.chatSpeech, request),
+  chatSpeechService: (request) => ipcRenderer.invoke(CMD.chatSpeechService, request),
   onChatSpeech: (cb) => subscribe(EVT.chatSpeech, cb),
   promptPlugins: (input) => ipcRenderer.invoke(CMD.promptPlugins, input),
   executablePlugins: (input) => ipcRenderer.invoke(CMD.executablePlugins, input),

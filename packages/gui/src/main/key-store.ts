@@ -60,7 +60,7 @@ function clearFiles(name: SecretName): void {
  * encrypted (platform review 2026-09-23). That backend now counts as NOT
  * encrypted: the key goes to the owner-only plaintext file and the UI says so.
  */
-function encryptionProtects(): boolean {
+export function encryptionProtects(): boolean {
   if (!safeStorage.isEncryptionAvailable()) return false;
   if (process.platform === "linux") {
     try {

@@ -1,6 +1,7 @@
 export const CMD = {
   chatVoiceModel: "herta-chat:voice-model",
   chatSpeech: "herta-chat:speech",
+  chatSpeechService: "herta-chat:speech-service",
   promptPlugins: "plugins:prompts",
   executablePlugins: "plugins:executables",
   getRoundSummaries: "session:getRoundSummaries",

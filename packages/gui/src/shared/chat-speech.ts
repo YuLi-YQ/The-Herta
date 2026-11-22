@@ -18,8 +18,9 @@ export const CHAT_SPEECH_EFFECTS: readonly { readonly id: ChatSpeechEffect; read
 export const DEFAULT_CHAT_SPEECH_SETTINGS: ChatSpeechSettings = Object.freeze({ enabled: true, voiceId: "herta-e72", rate: 1.2, volume: 0.8, effect: "none" });
 export const CHAT_SPEECH_LIMITS = Object.freeze({ rawText: 64000, text: 6000, units: 32, pcmUnitBytes: 2 * 1024 * 1024, pcmTotalBytes: 16 * 1024 * 1024, jobTimeoutMs: 120000 });
 /** `available: false`: this voice cannot read now. `installed` distinguishes a missing model
- *  from an installed model whose runtime or worker is unavailable (R183). */
-export interface ChatSpeechVoice { readonly id: string; readonly label: string; readonly language?: string; readonly available?: boolean; readonly installed?: boolean }
+ *  from an installed model whose runtime or worker is unavailable (R183). `remote` (R194): reading
+ *  sends the text to a service the user set up; such a voice never stands in for another, nor the reverse. */
+export interface ChatSpeechVoice { readonly id: string; readonly label: string; readonly language?: string; readonly available?: boolean; readonly installed?: boolean; readonly remote?: boolean }
 export interface ChatSpeechAvailability { readonly available: boolean; readonly message?: string }
 export interface ChatSpeechSettingsRecord { readonly revision: number; readonly value: ChatSpeechSettings; readonly error?: string }
 export interface ChatSpeechJob {

@@ -244,6 +244,23 @@ it("exposes fixed chat model management without enabling realtime/cloud voice, a
   } finally { await service.dispose(); checks.modelService.mockReset(); }
 });
 
+it("R194 the external speech service answers only the trusted frame and checks a save in main without any request", async () => {
+  const { wc, event } = trustedWindow();
+  const service = createSessionService(wc, {} as BrowserWindow);
+  try {
+    const handler = checks.ipcHandle.mock.calls.find(([channel]) => channel === CMD.chatSpeechService)?.[1];
+    expect(handler).toBeTypeOf("function");
+    for (const foreign of [{}, { sender: wc, senderFrame: { url: event.senderFrame.url } }]) {
+      expect(() => handler(foreign, { type: "state" })).toThrow("此窗口来源无权访问任务操作。");
+    }
+    expect(await handler(event, { type: "state" })).toEqual({ ok: true, snapshot: { revision: 0, config: null, key: "none", keyHint: null } });
+    // Refused in main before anything is written (userData is the working directory in this file).
+    expect(await handler(event, { type: "save", expectedRevision: 0, config: { baseURL: "http://speech.example/v1", model: "m", voice: "v" }, key: "sk-unit-00000000" }))
+      .toMatchObject({ ok: false, code: "invalid" });
+    expect(checks.fetch).not.toHaveBeenCalled();
+  } finally { await service.dispose(); }
+});
+
 it("lets only the native selector provide an import path to the fixed model service", async () => {
   const { wc, event } = trustedWindow();
   const absent = { phase: "absent", installed: false, receivedBytes: 0, totalBytes: 76255506, unpackedBytes: 115897197 };

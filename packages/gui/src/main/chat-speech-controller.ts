@@ -37,6 +37,9 @@ export interface ChatSpeechControllerOptions {
   };
   emit(event: ChatSpeechEvent): void;
 }
+/** R194: a unit failure whose message is meant for the user as is (an external service's refusal,
+ *  say). Any other failure shows the generic message. */
+export class ChatSpeechUnitError extends Error { override name = "ChatSpeechUnitError"; }
 const FIXED_PREVIEW = "你好，这是朗读预览。The Herta 已准备好。";
 const isRevision = (value: unknown): value is number => Number.isSafeInteger(value) && (value as number) >= 0;
 const cleanString = (value: unknown, limit: number, empty = false): value is string => typeof value === "string" && value.length <= limit && (empty || value.length > 0) && !/[\x00-\x1f\x7f-\x9f]/.test(value);
@@ -167,25 +170,34 @@ export function createChatSpeechController(deps: ChatSpeechControllerOptions) {
   const readSource = (scope: unknown): ChatSpeechSource => scope === "workbench"
     ? deps.readWorkbenchSource?.() ?? { activeId: null, revision: 0, messages: [] } : deps.readSource();
   const voices = (): readonly ChatSpeechVoice[] => {
-    try { return deps.voices().slice(0, 256).filter(voice => cleanString(voice.id, 120) && cleanString(voice.label, 120)).map(voice => ({ id: voice.id, label: voice.label, ...(cleanString(voice.language, 32) ? { language: voice.language } : {}), ...(voice.available === false ? { available: false } : {}), ...(typeof voice.installed === "boolean" ? { installed: voice.installed } : {}) })); } catch { return []; }
+    try { return deps.voices().slice(0, 256).filter(voice => cleanString(voice.id, 120) && cleanString(voice.label, 120)).map(voice => ({ id: voice.id, label: voice.label, ...(cleanString(voice.language, 32) ? { language: voice.language } : {}), ...(voice.available === false ? { available: false } : {}), ...(typeof voice.installed === "boolean" ? { installed: voice.installed } : {}), ...(voice.remote === true ? { remote: true } : {}) })); } catch { return []; }
   };
   /** The saved voice when it can read, otherwise the first healthy voice. Only the reading
-   *  changes: a saved voice that recovers (or whose model arrives) reads again. */
+   *  changes: a saved voice that recovers (or whose model arrives) reads again. R194: a remote
+   *  voice reads only when it is the saved choice; when it cannot, nothing reads in its place. */
   const readingVoice = (list = voices()): string | null => {
     const usable = list.filter(voice => voice.available !== false);
-    return usable.some(voice => voice.id === settings.value.voiceId) ? settings.value.voiceId : usable[0]?.id ?? null;
+    if (usable.some(voice => voice.id === settings.value.voiceId)) return settings.value.voiceId;
+    if (list.some(voice => voice.id === settings.value.voiceId && voice.remote)) return null;
+    return usable.find(voice => !voice.remote)?.id ?? null;
   };
-  const availability = (): ChatSpeechAvailability => {
+  const availability = (list?: readonly ChatSpeechVoice[]): ChatSpeechAvailability => {
     if (disposed) return { available: false, message: "朗读服务已关闭。" };
     if (settingsError) return { available: false, message: settingsError };
-    try { const value = deps.engine.availability(); return { available: value.available === true, ...(cleanString(value.message, 240) ? { message: value.message } : {}) }; }
+    try {
+      const value = deps.engine.availability();
+      // R194: a service that could read is no help while the saved choice has no voice to read
+      // with (a service not picked, or a picked one that cannot read): automatic reading stays off.
+      if (value.available === true && readingVoice(list) === null) return { available: false, message: "当前选择的音色暂不能朗读，请在语音设置中检查或改选音色。" };
+      return { available: value.available === true, ...(cleanString(value.message, 240) ? { message: value.message } : {}) };
+    }
     catch { return { available: false, message: "朗读服务暂时不可用。" }; }
   };
   const snapshot = (): ChatSpeechSnapshot => {
     const list = voices(), reading = readingVoice(list);
     return { settingsRevision: settings.revision, settings: { ...settings.value }, ...(settingsError ? { settingsError } : {}), voices: list,
       ...(reading !== null && reading !== settings.value.voiceId ? { fallbackVoiceId: reading } : {}),
-      availability: availability(), job: (active?.view ?? last) ? { ...(active?.view ?? last)! } : null };
+      availability: availability(list), job: (active?.view ?? last) ? { ...(active?.view ?? last)! } : null };
   };
   const emit = (event: ChatSpeechEvent) => { try { deps.emit(event); } catch { /* A closed renderer must not affect chat history. */ } };
   const notify = () => emit({ type: "state", snapshot: snapshot() });
@@ -290,7 +302,10 @@ export function createChatSpeechController(deps: ChatSpeechControllerOptions) {
         if (!seq) { if (active === job) stop("stopped"); return; }
       }
       if (active === job) { clearTimeout(job.timer); settle(job.text.length); job.view = { ...job.view, status: "synthesized", units: seq, completedUnits: seq }; notify(); }
-    } catch { if (active === job) stop("failed", "朗读未能完成，请检查语音设置后重试。"); }
+    } catch (error) {
+      if (active !== job) return;
+      stop("failed", error instanceof ChatSpeechUnitError && cleanString(error.message, 240) ? error.message : "朗读未能完成，请检查语音设置后重试。");
+    }
   }
   const bad = (code: Extract<ChatSpeechReply, {ok:false}>["code"], message: string): ChatSpeechReply => ({ ok: false, code, message, snapshot: snapshot() });
   const ok = (): ChatSpeechReply => ({ ok: true, snapshot: snapshot() });

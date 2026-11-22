@@ -26,6 +26,7 @@
  */
 export const DOM_FREE_TESTS = [
   "src/main/chat-speech-controller.test.ts",
+  "src/main/chat-speech-service.test.ts",
   "src/main/plugins/plugin-network-egress.test.ts",
   "src/main/plugins/plugin-network-settings-store.test.ts",
   "src/main/plugins/plugin-workshop-controller.test.ts",
@@ -55,6 +56,7 @@ export const DOM_FREE_TESTS = [
   "src/main/tray-menu.test.ts",
   "src/main/tray.test.ts",
   "src/main/tts/sealed-voice-pack.test.ts",
+  "src/main/tts/speech-service.test.ts",
   "src/main/tts/tar-extract.sync.test.ts",
   "src/main/tts/voice-model.disk.test.ts",
   "src/main/tts/voice-pack-runtime.test.ts",

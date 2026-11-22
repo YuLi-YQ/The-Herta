@@ -33,6 +33,11 @@ const ALLOW_TOKENS = [
   "platform.deepseek.com",
   "platform.minimaxi.com",
   "English",
+  // R194: the external speech service names its protocol; "API Key" must precede "API".
+  "API Key",
+  "OpenAI",
+  "/audio/speech",
+  "WAV",
   "API",
   "tokens",
   "tok/s",
@@ -43,6 +48,7 @@ const ALLOW_TOKENS = [
   "CONNECT",
   "IP",
   "HTTPS",
+  "HTTP",
   "DoH",
   "JSON",
 ];

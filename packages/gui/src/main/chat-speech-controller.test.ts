@@ -2,7 +2,7 @@ import { afterEach, expect, it, vi } from "vitest";
 import type { SynthesizedAudio } from "@herta/app-server";
 import type { HertaChatSnapshot } from "../shared/herta-chat.js";
 import { CHAT_SPEECH_LIMITS, DEFAULT_CHAT_SPEECH_SETTINGS, type ChatSpeechEvent, type ChatSpeechSettingsRecord, type ChatSpeechVoice } from "../shared/chat-speech.js";
-import { createChatSpeechController, type ChatSpeechSynthesisInput } from "./chat-speech-controller.js";
+import { ChatSpeechUnitError, createChatSpeechController, type ChatSpeechSynthesisInput } from "./chat-speech-controller.js";
 
 const tick = () => new Promise<void>(resolve => setImmediate(resolve));
 const audio = (): SynthesizedAudio => ({ samples: new Int16Array(240), sampleRate: 24000, durationMs: 10 });
@@ -375,4 +375,58 @@ it("R183 model changes invalidate a pending start before settings return", async
   finish({ revision: 2, value: { enabled: true, voiceId: "voice-a", rate: 1.2, volume: 0.8, effect: "none" } });
   expect(await pending).toMatchObject({ ok: false, code: "stale" }); await tick();
   expect(f.synthesize).not.toHaveBeenCalled(); expect(f.warm).not.toHaveBeenCalled();
+});
+
+it("R194 a service voice reads only as the saved choice: it never stands in, and nothing stands in for it", async () => {
+  const service: ChatSpeechVoice = { id: "external-service", label: "外部服务 · speech.example", remote: true };
+  // A local voice without its model: the service could read, but it is not the user's pick.
+  const local = voiceFixture("herta-e72", [{ id: "herta-e72", label: "黑塔", available: false }, service]);
+  const refused = await local.speak("one");
+  expect(refused).toMatchObject({ ok: false, code: "unavailable" }); expect(refused.snapshot).not.toHaveProperty("fallbackVoiceId");
+  expect(refused.snapshot.voices[1]).toEqual(service);
+  expect(local.requests).toEqual([]);
+  await local.controller.warm(); expect(local.warm).not.toHaveBeenCalled();
+  // With a local voice to spare, that one stands in, never the service listed before it.
+  const spare = voiceFixture("herta-e72", [{ id: "herta-e72", label: "黑塔", available: false }, service, { id: "generic-zh", label: "通用" }]);
+  expect(await spare.speak("one")).toMatchObject({ ok: true, snapshot: { fallbackVoiceId: "generic-zh" } });
+  expect(spare.requests.map(request => request.voiceId)).toEqual(["generic-zh"]);
+  // The saved service cannot read (its key cannot be decrypted): no local voice reads instead.
+  const saved = voiceFixture("external-service", [{ ...service, available: false, installed: true }, { id: "generic-zh", label: "通用" }]);
+  const none = await saved.speak("one");
+  expect(none).toMatchObject({ ok: false, code: "unavailable" }); expect(none.snapshot).not.toHaveProperty("fallbackVoiceId");
+  expect(saved.requests).toEqual([]);
+  // Picked and able to read, it reads; removed by the user, a local voice reads (nothing is sent anywhere).
+  const picked = voiceFixture("external-service", [{ id: "generic-zh", label: "通用" }, service]);
+  expect(await picked.speak("one")).toMatchObject({ ok: true }); expect(picked.requests.map(request => request.voiceId)).toEqual(["external-service"]);
+  expect(picked.warm).toHaveBeenLastCalledWith("external-service");
+  const removed = voiceFixture("external-service", [{ id: "generic-zh", label: "通用" }]);
+  expect(await removed.speak("one")).toMatchObject({ ok: true, snapshot: { fallbackVoiceId: "generic-zh" } });
+  // Enabling reading or saving never picks the service by itself: it must be listed to be saved.
+  expect(await picked.controller.request({ type: "settings", expectedRevision: 2, value: { enabled: true, voiceId: "external-service", rate: 1, volume: 0.5, effect: "none" } })).toMatchObject({ ok: true });
+  expect(await removed.controller.request({ type: "settings", expectedRevision: 2, value: { enabled: true, voiceId: "external-service", rate: 1, volume: 0.5, effect: "none" } })).toMatchObject({ ok: false, code: "invalid" });
+});
+it("R194 a unit failure meant for the user is shown as is; any other failure stays generic", async () => {
+  const f = fixture(), job = async () => (await f.controller.request({ type: "state" })).snapshot.job;
+  f.synthesize.mockRejectedValueOnce(new ChatSpeechUnitError("外部朗读服务拒绝了访问（HTTP 401），请检查 API Key。"));
+  await f.speak("one"); await tick(); await tick();
+  expect(await job()).toMatchObject({ jobId: "one", status: "failed", message: "外部朗读服务拒绝了访问（HTTP 401），请检查 API Key。" });
+  f.synthesize.mockRejectedValueOnce(new Error("C:/Users/private/model.onnx missing"));
+  await f.speak("two"); await tick(); await tick();
+  expect(await job()).toMatchObject({ jobId: "two", status: "failed", message: "朗读未能完成，请检查语音设置后重试。" });
+  f.synthesize.mockRejectedValueOnce(new ChatSpeechUnitError("two\nlines"));
+  await f.speak("three"); await tick(); await tick();
+  expect(await job()).toMatchObject({ jobId: "three", status: "failed", message: "朗读未能完成，请检查语音设置后重试。" });
+  f.synthesize.mockRejectedValueOnce(new ChatSpeechUnitError("长".repeat(241)));
+  await f.speak("four"); await tick(); await tick();
+  expect(await job()).toMatchObject({ jobId: "four", status: "failed", message: "朗读未能完成，请检查语音设置后重试。" });
+});
+it("R194 automatic reading stays off while no voice may read for the saved choice, even if the service could", async () => {
+  const service: ChatSpeechVoice = { id: "external-service", label: "外部服务 · speech.example", remote: true };
+  // A build without the local model: the service is saved but not picked.
+  const f = voiceFixture("herta-e72", [{ id: "herta-e72", label: "黑塔", available: false }, service]);
+  expect((await f.controller.request({ type: "state" })).snapshot.availability).toEqual({ available: false, message: "当前选择的音色暂不能朗读，请在语音设置中检查或改选音色。" });
+  await f.controller.warm(); expect(f.warm).not.toHaveBeenCalled();
+  expect(await f.controller.request({ type: "settings", expectedRevision: 2, value: { enabled: true, voiceId: "external-service", rate: 1, volume: 0.5, effect: "none" } }))
+    .toMatchObject({ ok: true, snapshot: { availability: { available: true } } });
+  expect(await f.speak("picked")).toMatchObject({ ok: true }); expect(f.requests.map(request => request.voiceId)).toEqual(["external-service"]);
 });

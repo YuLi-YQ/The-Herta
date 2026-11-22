@@ -552,6 +552,8 @@ export interface HertaBridge {
   ) => Promise<{ accepted: boolean }>;
   stopHertaChat?: () => Promise<void>;
   chatSpeech?: (request: import("../../shared/chat-speech.js").ChatSpeechRequest) => Promise<import("../../shared/chat-speech.js").ChatSpeechReply>;
+  /** R194: the external speech service's settings; the key goes in, only its state comes out. */
+  chatSpeechService?: (request: import("../../shared/chat-speech-service.js").ChatSpeechServiceRequest) => Promise<import("../../shared/chat-speech-service.js").ChatSpeechServiceReply>;
   chatVoiceModel?: (request: import("../../shared/chat-voice-model.js").ChatVoiceModelRequest) => Promise<import("../../shared/chat-voice-model.js").ChatVoiceModelReply>;
   onChatVoiceModel?: (listener: (snapshot: import("../../shared/chat-voice-model.js").ChatVoiceModelSnapshot) => void) => () => void;
   onChatSpeech?: (listener: (event: import("../../shared/chat-speech.js").ChatSpeechEvent) => void) => () => void;

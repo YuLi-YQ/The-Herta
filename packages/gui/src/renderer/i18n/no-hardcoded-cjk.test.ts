@@ -54,6 +54,8 @@ const CHINESE_SURFACES = new Set([
   "components/Settings/ChatSpeechSettings.tsx",
   // R183: the fixed-model acquisition row belongs to the same Chinese voice settings pane.
   "components/Settings/ChatVoiceModelSettings.tsx",
+  // R194: the optional external speech service, a form on the same voice settings page.
+  "components/Settings/ChatSpeechServiceSettings.tsx",
   // The round workbench's own panels and controls.
   "components/RoundResults.tsx",
   "components/RoundReader.tsx",
