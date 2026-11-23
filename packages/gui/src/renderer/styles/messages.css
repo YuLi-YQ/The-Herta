@@ -29,6 +29,11 @@
   border-radius: 16px 16px 4px 16px;
   background: var(--herta-panel);
 }
+/* R196: on the white page the panel colour (#fbfafc) all but vanished; the
+   light bubble takes the raised grey instead. */
+:root[data-theme="light"] :is(.herta-transcript > article.herta-user, .herta-chat-message.is-user) {
+  background: var(--herta-elevated);
+}
 /* The bubble is narrow: hovering anywhere beside it on its line counts as
    hovering it. Clipped by the scroller, and it never scrolls sideways. */
 :root[data-theme] :is(.herta-transcript > article.herta-user, .herta-chat-message.is-user)::before {
@@ -196,9 +201,17 @@
   padding: 3px 4px 3px 12px;
   font-size: var(--herta-font-12);
 }
+/* R196: the toolbar is the block's header: a line under it, and the
+   language in the code's own face. */
+:root[data-theme] .message-code > .message-code__toolbar {
+  border-bottom: 1px solid var(--herta-border);
+  background: var(--herta-panel);
+}
 .message-code__lang {
   margin-right: auto;
   color: var(--herta-muted);
+  font-family: var(--herta-mono);
+  letter-spacing: 0.02em;
 }
 .message-code__status {
   color: var(--herta-muted);

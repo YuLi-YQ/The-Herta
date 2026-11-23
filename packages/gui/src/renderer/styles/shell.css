@@ -12,10 +12,14 @@
 :root[data-theme] .herta-shell button:not(.u039-tab){transition:background-color var(--herta-ui-fast) var(--herta-ui-ease),border-color var(--herta-ui-fast) var(--herta-ui-ease);}
 :root[data-theme] .herta-nav-group-label{letter-spacing:.04em;font-size:12px;color:var(--herta-muted)}
 :root[data-theme] .herta-nav-task{border-radius:10px}
-:root[data-theme] .herta-nav-task.is-active{background:var(--herta-elevated);box-shadow:inset 2px 0 var(--herta-control)}
+/* R196: the open row is a raised chip. The 2px inset bar it had followed the
+   10px corner and read as a crescent; in the light theme the chip is the page
+   colour on the grey list, with a hairline, so it no longer looks like hover. */
+:root[data-theme] .herta-nav-task.is-active{background:var(--herta-elevated);box-shadow:inset 0 0 0 1px var(--herta-border)}
 :root[data-theme] :is(.herta-nav-menu,.herta-model-menu){box-shadow:var(--herta-ui-shadow);border-radius:14px}
 :root[data-theme] .herta-chat-row{border-radius:10px}
-:root[data-theme] .herta-chat-row.is-active{background:var(--herta-elevated);box-shadow:inset 2px 0 var(--herta-control)}
+:root[data-theme] .herta-chat-row.is-active{background:var(--herta-elevated);box-shadow:inset 0 0 0 1px var(--herta-border)}
+:root[data-theme="light"] :is(.herta-nav-task, .herta-chat-row).is-active{background:var(--herta-bg);box-shadow:0 0 0 1px var(--herta-border),0 1px 2px #21182e14}
 :root[data-theme] .herta-chat-row-menu{border-radius:14px;box-shadow:var(--herta-ui-shadow)}
 /* Same slim, arrowless scrollbars as the workbench transcript. */
 :root[data-theme] :is(.herta-chat-messages,.herta-chat-history,.herta-chat-memory){scrollbar-width:auto;scrollbar-color:auto}

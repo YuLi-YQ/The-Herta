@@ -51,21 +51,24 @@
 }
 .message-content__body blockquote {
   margin: 0.7em 0;
-  padding-left: 1em;
-  border-left: 2px solid var(--herta-control);
+  padding: 0.1em 0 0.1em 1em;
+  border-left: 3px solid color-mix(in srgb, var(--herta-accent) 45%, transparent);
   color: var(--herta-secondary);
 }
+/* R196: inline code at 0.9em: Maple Mono at the body size read a size
+   larger and heavier than the CJK text around it. */
 .message-content__body :not(pre) > code {
   font-family: "Maple Mono", "Cascadia Code", Consolas, monospace;
+  font-size: 0.9em;
   background: var(--herta-elevated);
-  padding: 0.12em 0.3em;
-  border-radius: 3px;
+  padding: 0.12em 0.35em;
+  border-radius: 5px;
 }
 .message-code {
   margin: 0.8em 0;
   background: var(--herta-sidebar);
   border: 1px solid var(--herta-border);
-  border-radius: 6px;
+  border-radius: var(--herta-radius-sm);
   overflow: hidden;
 }
 .message-code pre,
@@ -124,13 +127,29 @@
 .message-content__table {
   overflow-x: auto;
 }
+/* R196: a table is one rounded box with lines between rows and a tinted
+   header row, like the settings cards; the grid of cell borders is gone. */
 .message-content table {
-  border-collapse: collapse;
+  border-collapse: separate;
+  border-spacing: 0;
+  border: 1px solid var(--herta-border);
+  border-radius: var(--herta-radius-sm);
+  overflow: hidden;
+  font-variant-numeric: tabular-nums;
 }
 .message-content th,
 .message-content td {
-  border: 1px solid var(--herta-border);
-  padding: 5px 10px;
+  padding: 6px 14px;
+  border: 0;
+  border-top: 1px solid var(--herta-border);
+  text-align: left;
+  vertical-align: top;
+}
+.message-content thead th {
+  border-top: 0;
+  background: var(--herta-elevated);
+  color: var(--herta-text);
+  font-weight: 600;
 }
 .message-code .hljs-keyword,
 .message-code .hljs-selector-tag,

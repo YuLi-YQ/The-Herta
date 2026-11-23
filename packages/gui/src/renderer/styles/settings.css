@@ -6,11 +6,21 @@
 
 /* The card, navigation and backdrop rules came from observatory.css (the R133 unified look), folded in here in
    R165 at the head of the file, closest to its old place in the cascade. */
-:root[data-theme] .settings-card{border-radius:18px;box-shadow:var(--herta-ui-shadow);border-color:var(--herta-border)}
+:root[data-theme] .settings-card{border-radius:18px;box-shadow:var(--herta-dialog-shadow);border-color:var(--herta-border)}
+/* R196: the card takes focus as it opens (tabIndex -1) so keyboard users land
+   in it; it is not a stop of its own, and the shell's ring for [tabindex]
+   drew a 2px accent frame round the whole dialog. Its controls keep theirs. */
+:root[data-theme] .settings-card:is(:focus, :focus-visible){outline:none}
 :root[data-theme] .settings-nav-item{border-radius:10px;border-color:transparent}
 :root[data-theme] .settings-nav-item.is-active{background:var(--herta-elevated);color:var(--herta-accent)}
 :root[data-theme] .settings-backdrop{background:rgb(9 8 14 / 72%);backdrop-filter:none;-webkit-backdrop-filter:none}
 :root[data-theme="light"] .settings-backdrop{background:rgb(26 22 33 / 30%)}
+/* R196: the other modal dialogs (memory, goal, plan, compact, feedback) lift
+   like this card and dim the page with the same scrim; they had no shadow and
+   a plain 40% black, which read as a grey wash in the light theme. */
+:root[data-theme] dialog:is(.herta-chat-memory, .herta-goal, .herta-plan, .herta-compact, .herta-feedback){box-shadow:var(--herta-dialog-shadow)}
+:root[data-theme] dialog:is(.herta-chat-memory, .herta-goal, .herta-plan, .herta-compact, .herta-feedback)::backdrop{background:rgb(9 8 14 / 72%)}
+:root[data-theme="light"] dialog:is(.herta-chat-memory, .herta-goal, .herta-plan, .herta-compact, .herta-feedback)::backdrop{background:rgb(26 22 33 / 30%)}
 :root[data-theme] .settings-nav-item:not(.is-active){background:transparent}
 :root[data-theme] .settings-nav-item:hover:not(.is-active){background:var(--herta-hover)}
 @media(max-width:600px){
@@ -54,6 +64,15 @@
   color: var(--herta-secondary);
   font-size: var(--herta-font-12);
   font-weight: 600;
+}
+
+/* R196: the page's name reads above the headings inside it (it was 16px at
+   weight 500, under the 16px bold of 开始使用 and 已保存的连接). */
+.settings-card .settings-section-title {
+  margin: 2px 0 18px;
+  font-size: 18px;
+  font-weight: 600;
+  line-height: 26px;
 }
 
 /* ---- Rows: one card, hairlines between rows ---- */

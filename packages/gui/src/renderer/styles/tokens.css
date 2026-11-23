@@ -102,7 +102,10 @@
   --herta-focus: #dac9fa;
   --herta-on-accent: #241636;
   --herta-gold: #cfb885;
-  --herta-ui-shadow: 0 8px 24px -12px #0005;
+  /* R196: two steps of lift. Menus, bubbles and popovers take the first; a
+     dialog over a scrim takes the second. Shadows only, no new colours. */
+  --herta-ui-shadow: 0 12px 32px -12px #000a, 0 2px 8px -2px #0006;
+  --herta-dialog-shadow: 0 28px 72px -20px #000c, 0 8px 24px -8px #0008;
 }
 :root[data-theme="light"] {
   --herta-tooltip-bg: var(--herta-text);
@@ -154,7 +157,8 @@
   --herta-focus: #705092;
   --herta-on-accent: #fff;
   --herta-gold: #896b39;
-  --herta-ui-shadow: 0 8px 24px -12px #21182e20;
+  --herta-ui-shadow: 0 12px 32px -14px #21182e33, 0 2px 8px -2px #21182e14;
+  --herta-dialog-shadow: 0 28px 72px -24px #21182e4d, 0 8px 24px -10px #21182e1f;
 }
 @media (prefers-reduced-motion: reduce) {
   :root[data-theme="dark"] {

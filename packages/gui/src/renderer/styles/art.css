@@ -218,6 +218,19 @@
   vertical-align: -2px;
   opacity: 0.9;
 }
+/* R196: the top bar's mark is the same rose as the settings title: a gold
+   star in a ring, after the gold-framed star tile of the app icon. With
+   背景装饰 off, the bar keeps the plain spark it had before. */
+:root[data-theme]:not([data-art-backdrop="off"]) .herta-topbar > .herta-star::before {
+  content: "";
+  width: 18px;
+  height: 18px;
+  background: var(--herta-gold);
+  mask: url("../assets/herta-sigil.svg") center / contain no-repeat;
+}
+:root[data-theme]:not([data-art-backdrop="off"]) .herta-topbar > .herta-star > .herta-icon {
+  display: none;
+}
 /* The settings column carries a quarter of the chart at its foot. */
 @media (min-width: 601px) {
   /* isolation keeps the mark above the column's own background and below
