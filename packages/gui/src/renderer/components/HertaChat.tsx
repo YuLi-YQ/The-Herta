@@ -58,7 +58,7 @@ import {
 } from "../lib/gsap-motion.js";
 import { pendingChatStore, type PendingChatProblem } from "../lib/pending-chat-attachments.js";
 import { readAttachIssues, writeAttachIssues } from "../lib/pending-attach-issues.js";
-import parlorPortrait from "../assets/great-herta-parlor-v1.png";
+import parlorPortrait from "../assets/great-herta-parlor-v1.webp";
 import "../styles/herta-chat.css";
 import "../styles/art.css";
 
@@ -210,6 +210,7 @@ function EmptyChatArt() {
   if (failed) return null;
   return (
     <div className="herta-chat-empty-art" aria-hidden="true">
+      <span className="herta-art-motes" />
       <img
         src={parlorPortrait}
         alt=""

@@ -6,7 +6,13 @@ import { createMockHertaBridge } from "../../ipc/mock-bridge.js";
 import { resetThemeForTest } from "../../lib/theme.js";
 import { WindowSettings } from "./WindowSettings.js";
 
-afterEach(resetThemeForTest);
+afterEach(() => {
+  resetThemeForTest();
+  localStorage.removeItem("the-herta.art-figure.v1");
+  localStorage.removeItem("the-herta.art-backdrop.v1");
+  delete document.documentElement.dataset.artFigure;
+  delete document.documentElement.dataset.artBackdrop;
+});
 
 function setup(platform?: string) {
   const mock = createMockHertaBridge(
@@ -55,7 +61,7 @@ describe("WindowSettings appearance row (night-mode slice 2)", () => {
     const pane = document.body;
     expect(pane.querySelector(".settings-intro, .herta-appearance-choice")).toBeNull();
     expect(Array.from(pane.querySelectorAll(".settings-row-title")).map((t) => t.childNodes[0]?.textContent)).toEqual([
-      "界面主题", "界面动效", "Close to tray",
+      "界面主题", "界面动效", "人物插画", "背景装饰", "Close to tray",
     ]);
     // The theme and motion selects are named by their row titles.
     expect(screen.getByRole("combobox", { name: "界面主题" })).toBeInTheDocument();
@@ -65,7 +71,26 @@ describe("WindowSettings appearance row (night-mode slice 2)", () => {
       "系统开启“减少动态效果”时自动关闭。",
     ]);
     expect(screen.getByRole("button", { name: "说明：Close to tray" })).toHaveAccessibleDescription(/system tray/);
-    expect(screen.getAllByRole("button", { name: /^说明：/ })).toHaveLength(1);
+    expect(screen.getAllByRole("button", { name: /^说明：/ }).map((b) => b.getAttribute("aria-label"))).toEqual([
+      "说明：人物插画", "说明：背景装饰", "说明：Close to tray",
+    ]);
+  });
+
+  it("hides the figure and softens or removes the backdrop at once, and keeps the choice (R195)", () => {
+    setup();
+    const figure = screen.getByRole("combobox", { name: "人物插画" });
+    const backdrop = screen.getByRole("combobox", { name: "背景装饰" });
+    expect(figure).toHaveValue("show");
+    expect(backdrop).toHaveValue("full");
+    fireEvent.change(figure, { target: { value: "hide" } });
+    expect(document.documentElement.dataset.artFigure).toBe("hide");
+    expect(figure).toHaveValue("hide");
+    fireEvent.change(backdrop, { target: { value: "soft" } });
+    expect(document.documentElement.dataset.artBackdrop).toBe("soft");
+    fireEvent.change(backdrop, { target: { value: "off" } });
+    expect(localStorage.getItem("the-herta.art-backdrop.v1")).toBe("off");
+    expect(localStorage.getItem("the-herta.art-figure.v1")).toBe("hide");
+    expect(screen.queryByText("Couldn't save")).toBeNull();
   });
 
   it("gives the attention switches the same '?' rows when the bridge has them (R164)", () => {
@@ -75,10 +100,10 @@ describe("WindowSettings appearance row (night-mode slice 2)", () => {
       </HertaBridgeProvider>,
     );
     expect(Array.from(document.querySelectorAll(".settings-row-title")).map((t) => t.childNodes[0]?.textContent)).toEqual([
-      "界面主题", "界面动效", "Close to tray", "Notifications", "Keep awake during runs",
+      "界面主题", "界面动效", "人物插画", "背景装饰", "Close to tray", "Notifications", "Keep awake during runs",
     ]);
     expect(screen.getAllByRole("button", { name: /^说明：/ }).map((b) => b.getAttribute("aria-label"))).toEqual([
-      "说明：Close to tray", "说明：Notifications", "说明：Keep awake during runs",
+      "说明：人物插画", "说明：背景装饰", "说明：Close to tray", "说明：Notifications", "说明：Keep awake during runs",
     ]);
     expect(document.querySelectorAll(".settings-row-desc")).toHaveLength(1);
   });

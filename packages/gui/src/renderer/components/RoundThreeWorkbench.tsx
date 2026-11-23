@@ -9,7 +9,7 @@ import { useAutoSpeech } from "../voice/useAutoSpeech.js";
 import { chatSpeechNoticeText } from "./ChatSpeechNotice.js";
 import { Icon } from "./Icon.js";
 import { Tooltip } from "./Tooltip/Tooltip.js";
-import welcomePortrait from "../assets/great-herta-welcome-v1.png";
+import welcomePortrait from "../assets/great-herta-welcome-v1.webp";
 import { WorkbenchSearch } from "./WebSearch.js";
 import { ComposerModelPicker } from "./ComposerModelPicker.js";
 import type {
@@ -2155,6 +2155,7 @@ export function RoundThreeWorkbench(): JSX.Element {
                 </div>
               </div>
               <div className="herta-welcome-art" aria-hidden="true">
+                <span className="herta-art-motes" />
                 <img
                   src={welcomePortrait}
                   alt=""

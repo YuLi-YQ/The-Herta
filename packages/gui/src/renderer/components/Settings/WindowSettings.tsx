@@ -1,5 +1,6 @@
 import { useMotionPreference, setMotionPreference, type MotionPreference } from "../../lib/motion.js";
 import { applyThemePref, themePref } from "../../lib/theme.js";
+import { setArtPreference, useArtBackdrop, useArtFigure, type ArtBackdrop, type ArtFigure } from "../../lib/art.js";
 import type { ThemePref } from "../../ipc/bridge-types.js";
 import { useEffect, useState } from "react";
 import { useHertaBridge } from "../../context/HertaBridgeContext.js";
@@ -20,6 +21,11 @@ import { Toggle } from "./Toggle.js";
 export function WindowSettings(): JSX.Element {
   const t = useT();
   const motion = useMotionPreference();
+  const artFigure = useArtFigure();
+  const artBackdrop = useArtBackdrop();
+  const changeArt = (change: { figure?: ArtFigure; backdrop?: ArtBackdrop }) => {
+    try { setArtPreference(change); setFailed(false); } catch { setFailed(true); }
+  };
   const { bridge } = useHertaBridge();
   // The last-known value on the first frame (settings-snapshot.ts); the
   // platform's default only when nothing has been read yet — ON, except on
@@ -126,6 +132,30 @@ export function WindowSettings(): JSX.Element {
           <select id="settings-motion" value={motion} onChange={e => { try { setMotionPreference(e.target.value as MotionPreference); setFailed(false); } catch { setFailed(true); } }}>
             <option value="system">跟随系统 · 轻量动效</option>
             <option value="off">关闭动效</option>
+          </select>
+        }
+      />
+      {/* R195: the art's two switches; applied on <html> at once, kept like motion. */}
+      <SettingRow
+        title="人物插画"
+        hint="工作台欢迎页和空白聊天里的黑塔插画。隐藏后，背景装饰仍按下一项显示。"
+        controlId="settings-art-figure"
+        control={
+          <select id="settings-art-figure" value={artFigure} onChange={e => changeArt({ figure: e.target.value as ArtFigure })}>
+            <option value="show">显示</option>
+            <option value="hide">隐藏</option>
+          </select>
+        }
+      />
+      <SettingRow
+        title="背景装饰"
+        hint="插画背后的星空、星图和金色光点，以及插件页、侧栏空白处和设置栏的小星盘。"
+        controlId="settings-art-backdrop"
+        control={
+          <select id="settings-art-backdrop" value={artBackdrop} onChange={e => changeArt({ backdrop: e.target.value as ArtBackdrop })}>
+            <option value="full">标准</option>
+            <option value="soft">淡化</option>
+            <option value="off">关闭</option>
           </select>
         }
       />

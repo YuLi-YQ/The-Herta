@@ -1,0 +1,22 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1024 1024" fill="none" stroke="#fff" stroke-linecap="round">
+  <!-- The Herta sigil (R195): the chart's rose for small empty states; an alpha mask. -->
+  <circle cx="512" cy="512" r="480" stroke-width="22"/>
+  <circle cx="512" cy="512" r="420" stroke-width="10" stroke-opacity="0.8"/>
+  <path d="M512 182L512 102M692 200.2L717 156.9M823.8 332L867.1 307M842 512L922 512M823.8 692L867.1 717M692 823.8L717 867.1M512 842L512 922M332 823.8L307 867.1M200.2 692L156.9 717M182 512L102 512M200.2 332L156.9 307M332 200.2L307 156.9" stroke-width="14"/>
+  <path d="M512 512L472.4 472.4L512 212Z" fill="#fff" fill-opacity="0.95" stroke="none"/>
+  <path d="M512 512L551.6 472.4L512 212Z" fill="#fff" fill-opacity="0.5" stroke="none"/>
+  <path d="M512 512L551.6 472.4L812 512Z" fill="#fff" fill-opacity="0.95" stroke="none"/>
+  <path d="M512 512L551.6 551.6L812 512Z" fill="#fff" fill-opacity="0.5" stroke="none"/>
+  <path d="M512 512L551.6 551.6L512 812Z" fill="#fff" fill-opacity="0.95" stroke="none"/>
+  <path d="M512 512L472.4 551.6L512 812Z" fill="#fff" fill-opacity="0.5" stroke="none"/>
+  <path d="M512 512L472.4 551.6L212 512Z" fill="#fff" fill-opacity="0.95" stroke="none"/>
+  <path d="M512 512L472.4 472.4L212 512Z" fill="#fff" fill-opacity="0.5" stroke="none"/>
+  <path d="M512 512L512 456L632.2 391.8Z" fill="#fff" fill-opacity="0.95" stroke="none"/>
+  <path d="M512 512L568 512L632.2 391.8Z" fill="#fff" fill-opacity="0.5" stroke="none"/>
+  <path d="M512 512L568 512L632.2 632.2Z" fill="#fff" fill-opacity="0.95" stroke="none"/>
+  <path d="M512 512L512 568L632.2 632.2Z" fill="#fff" fill-opacity="0.5" stroke="none"/>
+  <path d="M512 512L512 568L391.8 632.2Z" fill="#fff" fill-opacity="0.95" stroke="none"/>
+  <path d="M512 512L456 512L391.8 632.2Z" fill="#fff" fill-opacity="0.5" stroke="none"/>
+  <path d="M512 512L456 512L391.8 391.8Z" fill="#fff" fill-opacity="0.95" stroke="none"/>
+  <path d="M512 512L512 456L391.8 391.8Z" fill="#fff" fill-opacity="0.5" stroke="none"/>
+</svg>

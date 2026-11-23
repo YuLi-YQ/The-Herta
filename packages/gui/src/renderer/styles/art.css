@@ -1,9 +1,15 @@
-/* The art surfaces (R169): the workbench welcome and the empty chat. Each shows
-   one Great Herta illustration over the same backdrop: a painted sky that
-   fades into the page, and a compass chart drawn in the theme's own gold.
+/* The art surfaces (R169, redrawn R195): the workbench welcome and the empty
+   chat. Each shows one Great Herta illustration over the same backdrop: a
+   painted sky that fades into the page, a compass chart drawn in the theme's
+   own gold, and (R195) a soft glow under the figure with a still scatter of
+   gold dust behind it. The small rose from the chart also marks a few quiet
+   places (R195): the plugin pages when they are empty, the sidebar before any
+   project, and the settings header.
    The art is decoration only: it is hidden from assistive technology, takes
-   no pointer input, never sits behind a transcript, code or an approval, and
-   leaves when the window is too small to hold it beside the words.
+   no pointer input, never moves, never sits behind a transcript, code or an
+   approval, and leaves when the window is too small to hold it beside the
+   words. Settings → 外观 can hide the figure and soften or remove the rest
+   (data-art-figure / data-art-backdrop on <html>, lib/art.ts).
    Asset sources and hashes: assets/ASSET_MANIFEST.md. */
 
 /* ---- the shared backdrop ---- */
@@ -16,31 +22,55 @@
 :root[data-theme] :is(.herta-welcome-art, .herta-chat-empty-art)::before {
   content: "";
   position: absolute;
-  z-index: -2;
+  z-index: -3;
   background: center / cover no-repeat;
   mask-image: radial-gradient(closest-side, #000 20%, transparent 96%);
 }
+/* Two layers: a glow where the figure stands, over the painted sky. */
 :root[data-theme="dark"] :is(.herta-welcome-art, .herta-chat-empty-art)::before {
-  background-image: url("../assets/herta-astral-night.webp");
+  background-image:
+    radial-gradient(
+      ellipse 34% 26% at 52% 70%,
+      color-mix(in srgb, var(--herta-accent) 30%, transparent),
+      transparent
+    ),
+    url("../assets/herta-astral-night.webp");
   opacity: 0.85;
 }
 :root[data-theme="light"] :is(.herta-welcome-art, .herta-chat-empty-art)::before {
-  background-image: url("../assets/herta-astral-mist.webp");
+  background-image:
+    radial-gradient(
+      ellipse 34% 26% at 52% 70%,
+      color-mix(in srgb, var(--herta-accent) 16%, transparent),
+      transparent
+    ),
+    url("../assets/herta-astral-mist.webp");
   opacity: 0.7;
 }
 /* The chart is an alpha mask; the theme's gold is what gets painted. */
 :root[data-theme] :is(.herta-welcome-art, .herta-chat-empty-art)::after {
   content: "";
   position: absolute;
-  z-index: -1;
+  z-index: -2;
   aspect-ratio: 1;
   translate: -50% -50%;
   background: var(--herta-gold);
-  mask: url("../assets/herta-astral-chart.webp") center / contain no-repeat;
-  opacity: 0.2;
+  mask: url("../assets/herta-astral-chart.svg") center / contain no-repeat;
+  opacity: 0.3;
 }
 :root[data-theme="light"] :is(.herta-welcome-art, .herta-chat-empty-art)::after {
-  opacity: 0.26;
+  opacity: 0.36;
+}
+/* Gold dust behind the figure: still, like the rest. */
+:root[data-theme] .herta-art-motes {
+  position: absolute;
+  z-index: -1;
+  background: var(--herta-gold);
+  mask: url("../assets/herta-motes.svg") center / 100% 100% no-repeat;
+  opacity: 0.6;
+}
+:root[data-theme="light"] .herta-art-motes {
+  opacity: 0.5;
 }
 :root[data-theme] :is(.herta-welcome-art, .herta-chat-empty-art) img {
   position: relative;
@@ -48,6 +78,14 @@
   width: 100%;
   height: 100%;
   object-fit: contain;
+}
+/* A faint rim of the accent, so the figure stands off the sky instead of
+   being cut out of it; in the light theme a soft lift. */
+:root[data-theme="dark"] :is(.herta-welcome-art, .herta-chat-empty-art) img {
+  filter: drop-shadow(0 0 18px color-mix(in srgb, var(--herta-accent) 24%, transparent));
+}
+:root[data-theme="light"] :is(.herta-welcome-art, .herta-chat-empty-art) img {
+  filter: drop-shadow(0 14px 26px color-mix(in srgb, var(--herta-accent) 20%, transparent));
 }
 
 /* ---- workbench welcome: words on the left, the figure on the right ---- */
@@ -86,6 +124,9 @@
   left: 54%;
   height: 96%;
 }
+:root[data-theme] .herta-welcome-art .herta-art-motes {
+  inset: -2% -16% 8%;
+}
 :root[data-theme] .herta-welcome-art img {
   object-position: center;
   mask-image: linear-gradient(to bottom, #000 80%, transparent 99%);
@@ -114,6 +155,9 @@
   left: 49%;
   height: 112%;
 }
+:root[data-theme] .herta-chat-empty-art .herta-art-motes {
+  inset: -8% -16% 4%;
+}
 :root[data-theme] .herta-chat-empty-art img {
   object-position: center bottom;
   mask-image: linear-gradient(to bottom, #000 74%, transparent 98%);
@@ -137,4 +181,108 @@
   :root[data-theme] .herta-welcome-art {
     display: none;
   }
+}
+
+/* ---- small marks: the chart's rose in quiet places ---- */
+:root[data-theme] :is(.settings-card .plugin-empty, .herta-project-sidebar > .herta-nav-empty) {
+  display: grid;
+  justify-items: center;
+  gap: 10px;
+  text-align: center;
+}
+:root[data-theme] .settings-card .plugin-empty {
+  padding: 22px 12px 10px;
+}
+:root[data-theme] .herta-project-sidebar > .herta-nav-empty {
+  padding: 18px 12px 8px;
+}
+:root[data-theme] :is(.settings-card .plugin-empty, .herta-project-sidebar > .herta-nav-empty, .settings-nav-eyebrow)::before {
+  content: "";
+  background: var(--herta-gold);
+  mask: url("../assets/herta-sigil.svg") center / contain no-repeat;
+  opacity: 0.6;
+}
+:root[data-theme] .settings-card .plugin-empty::before {
+  width: 44px;
+  height: 44px;
+}
+:root[data-theme] .herta-project-sidebar > .herta-nav-empty::before {
+  width: 36px;
+  height: 36px;
+}
+:root[data-theme] .settings-nav-eyebrow::before {
+  display: inline-block;
+  width: 13px;
+  height: 13px;
+  margin-right: 6px;
+  vertical-align: -2px;
+  opacity: 0.9;
+}
+/* The settings column carries a quarter of the chart at its foot. */
+@media (min-width: 601px) {
+  /* isolation keeps the mark above the column's own background and below
+     its items without touching them. The box stays inside the column (a box
+     reaching past it would add scroll room to the card, and focus can scroll
+     even a hidden-overflow box); the chart is shifted within it instead. */
+  :root[data-theme] .settings-nav {
+    position: relative;
+    isolation: isolate;
+  }
+  :root[data-theme] .settings-nav::after {
+    content: "";
+    position: absolute;
+    right: 0;
+    bottom: 0;
+    left: 0;
+    z-index: -1;
+    height: 164px;
+    background: var(--herta-gold);
+    mask: url("../assets/herta-astral-chart.svg") -96px 0 / 260px 260px no-repeat;
+    opacity: 0.09;
+    pointer-events: none;
+  }
+}
+
+/* ---- Settings → 外观: data-art-figure / data-art-backdrop on <html> ---- */
+/* Hidden figure: the sky and the chart stay as a quiet medallion. */
+:root[data-theme][data-art-figure="hide"] :is(.herta-welcome-art, .herta-chat-empty-art) :is(img, .herta-art-motes) {
+  display: none;
+}
+/* Softer: everything drawn at about half strength. */
+:root[data-theme="dark"][data-art-backdrop="soft"] :is(.herta-welcome-art, .herta-chat-empty-art)::before {
+  opacity: 0.45;
+}
+:root[data-theme="light"][data-art-backdrop="soft"] :is(.herta-welcome-art, .herta-chat-empty-art)::before {
+  opacity: 0.36;
+}
+:root[data-theme][data-art-backdrop="soft"] :is(.herta-welcome-art, .herta-chat-empty-art)::after {
+  opacity: 0.16;
+}
+:root[data-theme][data-art-backdrop="soft"] .settings-nav::after {
+  opacity: 0.05;
+}
+:root[data-theme][data-art-backdrop="soft"] .herta-art-motes {
+  opacity: 0.3;
+}
+:root[data-theme][data-art-backdrop="soft"] :is(.settings-card .plugin-empty, .herta-project-sidebar > .herta-nav-empty)::before {
+  opacity: 0.35;
+}
+/* Off: no sky, chart, dust or rose; the figure, if shown, stands alone. */
+:root[data-theme][data-art-backdrop="off"] :is(.herta-welcome-art, .herta-chat-empty-art, .settings-nav)::after,
+:root[data-theme][data-art-backdrop="off"] :is(.herta-welcome-art, .herta-chat-empty-art)::before,
+:root[data-theme][data-art-backdrop="off"] :is(.settings-card .plugin-empty, .herta-project-sidebar > .herta-nav-empty, .settings-nav-eyebrow)::before {
+  content: none;
+}
+:root[data-theme][data-art-backdrop="off"] .herta-art-motes {
+  display: none;
+}
+/* Nothing left to draw: the boxes go, and the layout is the small-window one. */
+:root[data-theme][data-art-figure="hide"][data-art-backdrop="off"] :is(.herta-welcome-art, .herta-chat-empty-art) {
+  display: none;
+}
+:root[data-theme][data-art-figure="hide"][data-art-backdrop="off"] .herta-welcome-illustrated {
+  grid-template-columns: minmax(0, 1fr);
+}
+:root[data-theme][data-art-figure="hide"][data-art-backdrop="off"] .herta-chat-empty-art + span {
+  display: inline;
 }
