@@ -4,8 +4,8 @@
 
 ## 来源与授权
 
-- **几何图形与图标**：项目原创的星芒、轨道和圆角图形，不包含角色形象。独立采用MIT，完整版权与许可见下表链接。位图由仓库图标脚本从几何源生成。
-- **人物插画**：作者RainySky_13声明参考原画为本人绘制，并授权经其确认的衍生插画随本项目源码及安装包/便携包发布。两张PNG都由image_gen参考该画在同一次生成，不是手绘参考原图或官方素材：欢迎页一张未改像素；空聊天一张是当时的另一张候选，作者2026-11-10指示用于界面，R169只调整了头发的颜色（见下），线条、其余颜色和透明通道与候选原图相同。参考原图本体不在分发清单中。R195把两张PNG重新编码为WebP（有损，质量92；透明通道逐像素不变，可见像素的平均色差约1/255），画面没有改动。此授权不转移HoYoverse角色知识产权，也不把衍生角色图纳入代码MIT或授予任意再分发/商用权。
+- **应用图标**：R195起改为人物头像。由GPT图像生成（OpenAI，经Codex CLI的image_generation调用）以本项目欢迎页插画为人物参考生成：圆角方形底板、深紫星空、香槟金细边，人物做“嘘”的手势。作者2026-11-23从多版候选中选定并确认使用，与两张人物插画同属本项目发布授权，不适用代码MIT。处理只有两步：底板内部的透明度统一为不透明（生成图约为98%，边缘的抗锯齿过渡保留），另裁一张脸和帽檐更近的小图专供16–32像素。各尺寸由 `packages/gui/build/render-icons.cjs` 用Electron自带的缩放生成。R194及以前的几何星芒图标仍按[独立MIT](../packages/gui/resources/licenses/atelier-geometric-LICENSE.txt)，该许可已写明不覆盖新图标。
+- **人物插画**：作者RainySky_13声明参考原画为本人绘制，并授权经其确认的衍生插画随本项目源码及安装包/便携包发布。两张PNG都由image_gen参考该画在同一次生成，不是手绘参考原图或官方素材：欢迎页一张未改像素；空聊天一张是当时的另一张候选，作者2026-11-10指示用于界面，R169只调整了头发的颜色（见下），线条、其余颜色和透明通道与候选原图相同。参考原图本体不在分发清单中。R195把两张PNG重新编码为WebP（有损，质量92；透明通道逐像素不变，可见像素的平均色差约1/255），画面没有改动。此授权不转移HoYoverse角色知识产权，也不把衍生角色图纳入代码MIT或授予任意再分发/商用权；R195起的应用图标同样适用本段。
 - **头发颜色的调整**：为了与欢迎页一张的粉紫发色一致，在本机用ComfyUI和Animagine XL 4.0（CreativeML Open RAIL++-M）以候选图自身的边缘为约束重绘出一张参考，只把参考图的色度套到候选图里原本是浅紫发色的像素上，并限制了偏移量；重绘图本身不分发。
 - **星空与云雾背景**：R195在本机用ComfyUI和Stable Diffusion XL Base 1.0（CreativeML Open RAIL++-M）由文字提示重新生成，没有人物、文字或第三方图片输入。两张都按Lanczos放大1.5倍；星空把最亮的星点向浅金色偏移，云雾把纸面白色调成中性并裁掉4像素边缘。提示词、种子、生成与处理记录保存在开发记录中。
 - **星图、光点与小星盘**：R195由开发脚本按固定参数绘制的原创几何SVG（圆环、刻度、罗盘玫瑰、轨道和自拟星座），没有文字、人物、第三方图形或生成模型参与。三者都是白色透明蒙版，界面按主题金色着色。它们不在上方几何图形MIT许可列出的文件之内。
@@ -16,11 +16,10 @@
 
 | 文件 | 字节 | SHA-256 | 用途 / 许可 |
 | --- | ---: | --- | --- |
-| [packages/gui/build/icon.svg](../packages/gui/build/icon.svg) | 1568 | eab5914f6b27cf238d432437a26ad990661b4c8ed2767de3c6448281b8b13108 | 应用图标源；[原创几何 MIT](../packages/gui/resources/licenses/atelier-geometric-LICENSE.txt) |
-| [packages/gui/build/icon-small.svg](../packages/gui/build/icon-small.svg) | 819 | 005e48f660679934550bce0b88de85c4025ae60796819486261b01f09810d174 | 小尺寸图标源；[原创几何 MIT](../packages/gui/resources/licenses/atelier-geometric-LICENSE.txt) |
-| [packages/gui/build/icon.png](../packages/gui/build/icon.png) | 260099 | a72f9df580b965aed3fb2af0f4ba273b1f26a17bdeadca2d4d9af1f1ef5fe9b5 | 1024像素打包图标；[原创几何 MIT](../packages/gui/resources/licenses/atelier-geometric-LICENSE.txt) |
-| [packages/gui/build/icon.ico](../packages/gui/build/icon.ico) | 49590 | 85cab8b48010c06bf2d870d7bd1c158d0dfd5a0fbd9bd66fee75f7cbdd5cd24d | Windows多尺寸图标；[原创几何 MIT](../packages/gui/resources/licenses/atelier-geometric-LICENSE.txt) |
-| [packages/gui/resources/herta-icon.png](../packages/gui/resources/herta-icon.png) | 29050 | 05d9fdaf2cc79fc340318fce0c6c30817749c40e80380b41cb6ebfe8b70db383 | 256像素系统图标；[原创几何 MIT](../packages/gui/resources/licenses/atelier-geometric-LICENSE.txt) |
+| [packages/gui/build/icon.png](../packages/gui/build/icon.png) | 1619321 | b45ff4db87106c9db2944094580062152a1530b474be273babad7c788c5b72bc | 1024像素图标母图（48像素及以上各帧由它缩出），也是打包图标；应用图标；GPT图像生成的衍生人物图，作者2026-11-23确认使用；本项目发布授权；不适用代码MIT或几何图形MIT |
+| [packages/gui/build/icon-small-master.png](../packages/gui/build/icon-small-master.png) | 127713 | 5df5d4e91f4176817c2f8f7b1e82f09bd8a2ba0bf1a9912170b86be2fbdb3fd8 | 16–32像素帧的母图，脸和帽檐裁得更近；应用图标；GPT图像生成的衍生人物图，作者2026-11-23确认使用；本项目发布授权；不适用代码MIT或几何图形MIT |
+| [packages/gui/build/icon.ico](../packages/gui/build/icon.ico) | 198503 | c423f170d5d39ca28fbd3ea0f33a675ba127bb264aaf991305a0683a89076fbc | Windows多尺寸图标（16–256，七帧PNG）；应用图标；GPT图像生成的衍生人物图，作者2026-11-23确认使用；本项目发布授权；不适用代码MIT或几何图形MIT |
+| [packages/gui/resources/herta-icon.png](../packages/gui/resources/herta-icon.png) | 134272 | 13fcbc0ce4cf5a785f7c78deed6181939b3ca324cbec1e00b00cd934746a3180 | 256像素窗口与托盘图标；应用图标；GPT图像生成的衍生人物图，作者2026-11-23确认使用；本项目发布授权；不适用代码MIT或几何图形MIT |
 | [packages/gui/src/renderer/assets/great-herta-welcome-v1.webp](../packages/gui/src/renderer/assets/great-herta-welcome-v1.webp) | 392718 | 70f0aabd443bd144387cabbf6214e04d82d1f58bb84ae2f660953d6486078142 | 透明欢迎页插画；本项目发布授权；不适用代码MIT |
 | [packages/gui/src/renderer/assets/great-herta-parlor-v1.webp](../packages/gui/src/renderer/assets/great-herta-parlor-v1.webp) | 470704 | 6e3a55b075d0aed43e3e784faf26485401e9963ba07c2b0e882f0ae7f66a60df | 透明空聊天插画；本项目发布授权；不属于代码MIT，不授予额外角色或再分发权利 |
 | [packages/gui/src/renderer/assets/herta-astral-night.webp](../packages/gui/src/renderer/assets/herta-astral-night.webp) | 152066 | d282138dfd5b5faeabb9501bffb6135fd53130e97f315e7549abe8eb7ee33ca6 | 深色主题的星空背景；本地生成，无人物；随本项目分发 |
@@ -46,7 +45,7 @@
 
 | 文件 | SHA-256 |
 | --- | --- |
-| [atelier-geometric-LICENSE.txt](../packages/gui/resources/licenses/atelier-geometric-LICENSE.txt) | c2130bacb77336ee3b06e764b90d7732d07d0873cf988ad33b31bb5c9151c378 |
+| [atelier-geometric-LICENSE.txt](../packages/gui/resources/licenses/atelier-geometric-LICENSE.txt) | 18afa446c5f015c837e0f6aabab9e2f699e9ab637fbdd4e98232203b6050a379 |
 | [MapleMono-OFL.txt](../packages/gui/resources/licenses/MapleMono-OFL.txt) | eb2d28d2e565a0757e3d64e34ebb452e75a0cad87c0ab3faf4e08ba7596de902 |
 | [NotoSerifSC-OFL.txt](../packages/gui/resources/licenses/NotoSerifSC-OFL.txt) | 5e0da210fb04058a8c0087985d2d456b931c2579811a49655721d3cf0c36b6d6 |
 

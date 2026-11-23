@@ -3,10 +3,14 @@ MIT License
 Copyright (c) 2026 Herta Atelier contributors
 
 This license applies only to the original geometric assets created for this
-personal derivative: atelier-mark.svg, atelier-orbit.svg, build/icon.svg,
-build/icon.png, build/icon.ico, resources/herta-icon.png and the icon generator.
-These contain simple original geometric shapes and no third-party character
-likeness. This separate grant does not change the scope or exclusions of the
+personal derivative: atelier-mark.svg, atelier-orbit.svg, the geometric app
+mark build/icon.svg and build/icon-small.svg with the bitmaps rendered from
+them (all used up to R194), and the icon generator scripts. These contain
+simple original geometric shapes and no third-party character likeness.
+Since R195 the app icon (build/icon.png, build/icon-small-master.png,
+build/icon.ico, resources/herta-icon.png) is a character illustration; it is
+not covered by this license, see assets/ASSET_MANIFEST.md.
+This separate grant does not change the scope or exclusions of the
 upstream LICENSE and does not apply to the archived upstream artwork.
 
 Permission is hereby granted, free of charge, to any person obtaining a copy
