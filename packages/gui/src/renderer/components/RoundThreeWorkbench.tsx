@@ -1780,6 +1780,19 @@ export function RoundThreeWorkbench(): JSX.Element {
     onPromptAction: (pluginId, actionId, title) =>
       setPromptRequest({ pluginId, actionId, title, nonce: Date.now() }),
   });
+  // R196: a task with nothing in it yet keeps the welcome, as an empty chat
+  // keeps its greeting; the record takes over with its first line, a reply,
+  // the waiting line, a live tool, the resume note or the review panel.
+  const emptyTask =
+    session.record.length === 0 &&
+    session.recordStart === 0 &&
+    rounds.length === 0 &&
+    !roundsError &&
+    session.streamingText === null &&
+    !busy &&
+    session.live.views.length === 0 &&
+    !session.resumable &&
+    !reviewOpen;
   return (
     <div
       data-mode={chatOpen ? "chat" : "workbench"}
@@ -2129,7 +2142,7 @@ export function RoundThreeWorkbench(): JSX.Element {
         <div className="herta-content" ref={content}>
           {demo ? (
             <DemoPanel key={demo} view={demo} />
-          ) : !session.sessionId ? (
+          ) : !session.sessionId || emptyTask ? (
             <section className="herta-welcome herta-welcome-illustrated">
               <div className="herta-welcome-copy">
                 <span className="herta-star" aria-hidden="true">
@@ -2139,20 +2152,27 @@ export function RoundThreeWorkbench(): JSX.Element {
                 <h2>把难题拿来，别让我无聊。</h2>
                 {/* R163: one main action. The sidebar holds the other ways in;
                     连接与模型 stays here only while the connection is unfinished. */}
-                <div className="herta-actions">
-                  <button
-                    type="button"
-                    className="herta-primary"
-                    onClick={() => void openProject()}
-                  >
-                    打开项目文件夹
-                  </button>
-                  {readiness && !readiness.ready && (
-                    <button type="button" onClick={() => openSettings(true)}>
-                      连接与模型
-                    </button>
-                  )}
-                </div>
+                {/* R196: in an empty task a folder opened here would wait for
+                    the next new task, so only the welcome before any task
+                    offers it. */}
+                {(!session.sessionId || (readiness && !readiness.ready)) && (
+                  <div className="herta-actions">
+                    {!session.sessionId && (
+                      <button
+                        type="button"
+                        className="herta-primary"
+                        onClick={() => void openProject()}
+                      >
+                        打开项目文件夹
+                      </button>
+                    )}
+                    {readiness && !readiness.ready && (
+                      <button type="button" onClick={() => openSettings(true)}>
+                        连接与模型
+                      </button>
+                    )}
+                  </div>
+                )}
               </div>
               <div className="herta-welcome-art" aria-hidden="true">
                 <span className="herta-art-motes" />

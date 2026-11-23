@@ -2643,7 +2643,13 @@ it("keeps the welcome to one main action, and 连接与模型 only while the con
 it("shows the task's ID and directory from the top bar instead of a row heading the record (R163)", () => {
   const mock = createMockHertaBridge();
   render(<App bridge={mock.bridge} />);
-  act(() => mock.emitReset(snapshot()));
+  // R196: an empty task shows the welcome, so the record needs a line to be there.
+  act(() =>
+    mock.emitReset({
+      ...snapshot(),
+      record: [{ kind: "user", text: "整理笔记" }],
+    }),
+  );
   const transcript = screen.getByRole("region", { name: "任务记录" });
   expect(within(transcript).queryByText("任务详情")).toBeNull();
   const bar = document.querySelector<HTMLElement>(".herta-topbar")!;
@@ -2655,6 +2661,116 @@ it("shows the task's ID and directory from the top bar instead of a row heading 
   fireEvent(details, new Event("toggle"));
   fireEvent.keyDown(details, { key: "Escape" });
   expect(details.open).toBe(false);
+});
+
+it("keeps the welcome on a task with nothing in it yet, and gives way to its first line (R196)", () => {
+  const mock = createMockHertaBridge();
+  render(<App bridge={mock.bridge} />);
+  act(() => mock.emitReset(snapshot()));
+  const welcome = document.querySelector<HTMLElement>(".herta-welcome")!;
+  expect(welcome).toHaveTextContent("把难题拿来，别让我无聊。");
+  expect(welcome.querySelector(".herta-welcome-art img")).not.toBeNull();
+  // A folder opened in an empty task waits for the next new task, so this welcome does not offer it.
+  expect(
+    within(welcome).queryByRole("button", { name: "打开项目文件夹" }),
+  ).toBeNull();
+  expect(screen.queryByRole("region", { name: "任务记录" })).toBeNull();
+  act(() =>
+    mock.emitReset({
+      ...snapshot(),
+      record: [{ kind: "user", text: "第一句" }],
+    }),
+  );
+  expect(document.querySelector(".herta-welcome")).toBeNull();
+  expect(
+    within(screen.getByRole("region", { name: "任务记录" })).getByText(
+      "第一句",
+    ),
+  ).toBeInTheDocument();
+  act(() => mock.emitReset(snapshot("another-empty-task")));
+  expect(document.querySelector(".herta-welcome")).not.toBeNull();
+});
+
+it("keeps 连接与模型 in an empty task's welcome while the connection is unfinished (R196)", async () => {
+  const mock = createMockHertaBridge();
+  mock.bridge.getProviderReadiness = vi.fn(
+    async (sessionId) =>
+      ({
+        sessionId: sessionId ?? null,
+        scope: "session",
+        ready: false,
+        issue: {
+          code: "model-unverified",
+          message: "当前任务覆盖模型尚未验证",
+          action: "validate",
+          role: "executor",
+        },
+      }) as ProviderReadiness,
+  );
+  render(<App bridge={mock.bridge} />);
+  act(() => mock.emitReset(snapshot()));
+  const welcome = document.querySelector<HTMLElement>(".herta-welcome")!;
+  expect(
+    await within(welcome).findByRole("button", { name: "连接与模型" }),
+  ).toBeInTheDocument();
+  expect(
+    within(welcome).queryByRole("button", { name: "打开项目文件夹" }),
+  ).toBeNull();
+});
+
+it("keeps the record for anything an empty-looking task still shows (R196)", () => {
+  const mock = createMockHertaBridge();
+  render(<App bridge={mock.bridge} />);
+  // Older blocks not loaded yet: the record offers them.
+  act(() => mock.emitReset({ ...snapshot(), recordStart: 3 }));
+  expect(document.querySelector(".herta-welcome")).toBeNull();
+  expect(
+    within(screen.getByRole("region", { name: "任务记录" })).getByRole(
+      "button",
+      { name: "加载较早记录" },
+    ),
+  ).toBeInTheDocument();
+  // A turn still running in the backend (a reloaded window).
+  act(() =>
+    mock.emitReset({
+      ...snapshot("running-task"),
+      turn: { backendActive: true },
+    }),
+  );
+  expect(document.querySelector(".herta-welcome")).toBeNull();
+  expect(screen.getByRole("region", { name: "任务记录" })).toBeInTheDocument();
+  // The review panel lives in the record, so opening it in an empty task shows it.
+  act(() => mock.emitReset(snapshot("empty-task")));
+  expect(document.querySelector(".herta-welcome")).not.toBeNull();
+  fireEvent.click(screen.getByRole("button", { name: "工作区审阅" }));
+  expect(document.querySelector(".herta-welcome")).toBeNull();
+  expect(
+    within(screen.getByRole("region", { name: "任务记录" })).getByText(
+      "项目文件与只读 diff",
+    ),
+  ).toBeInTheDocument();
+});
+
+it("lets the record take over as soon as a turn starts in an empty task (R196)", async () => {
+  const mock = createMockHertaBridge();
+  let finish!: (value: { turnId: string }) => void;
+  mock.bridge.submitText = vi.fn(
+    () =>
+      new Promise<{ turnId: string }>((resolve) => {
+        finish = resolve;
+      }),
+  );
+  render(<App bridge={mock.bridge} />);
+  act(() => mock.emitReset(snapshot()));
+  expect(document.querySelector(".herta-welcome")).not.toBeNull();
+  fireEvent.change(screen.getByLabelText("任务草稿 · 保存在本机"), {
+    target: { value: "检查" },
+  });
+  fireEvent.click(screen.getByRole("button", { name: "发送" }));
+  await waitFor(() => expect(mock.bridge.submitText).toHaveBeenCalled());
+  expect(document.querySelector(".herta-welcome")).toBeNull();
+  expect(screen.getByRole("region", { name: "任务记录" })).toBeInTheDocument();
+  await act(async () => finish({ turnId: "turn" }));
 });
 
 it("says 工具执行中 only while the executor's run is live, not over its leftover views (R163)", async () => {
