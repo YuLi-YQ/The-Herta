@@ -34,12 +34,12 @@
 
 ## README界面截图
 
-截图来自本项目实际构建的合成资料界面，不含个人会话、密钥或个人路径。欢迎页取自R169的打包构建，插件设置取自R166；R169没有改动插件设置页。界面与字体沿用上方各自归属，截图不授予额外角色或字体权利。
+截图来自本项目实际构建的合成资料界面，不含个人会话、密钥或个人路径。R197按当前源码（5dc7acc）重拍：欢迎页取自未打包的开发构建，插件设置取自同一源码的打包构建，插件资料沿用R166的合成示例。界面与字体沿用上方各自归属，截图不授予额外角色或字体权利。
 
 | 文件 | 字节 | SHA-256 |
 | --- | ---: | --- |
-| [docs/images/workbench.png](../docs/images/workbench.png) | 353954 | 6b64aeb7acf56f6310c5205e852571a6152683051db0f707bc800b8b977dcc17 |
-| [docs/images/plugins.png](../docs/images/plugins.png) | 174387 | 48d91ace675fc263dbea9d1324330d89f1264dcc9716426b2133452851f9353e |
+| [docs/images/workbench.png](../docs/images/workbench.png) | 394252 | 5c8f3198620059a206ae0f935c4983b3461289fc48166da47e9b61836ff49a33 |
+| [docs/images/plugins.png](../docs/images/plugins.png) | 246390 | 7bb2a9d3a822d112f86f8ce2e8f0c22b3bc3799ca0702aee66d307697605e9da |
 
 ## 随附许可
 
